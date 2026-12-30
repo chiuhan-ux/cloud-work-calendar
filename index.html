@@ -585,7 +585,7 @@
       setTimeout(() => {
         el.style.opacity = '0';
         setTimeout(() => el.remove(), 250);
-      }, 2600);
+      }, 2800);
     }
 
     // ==================== 黃底 3D 桌曆＋混凝土車 ICON ====================
@@ -771,80 +771,89 @@
           if (parsed?.email) state.ownerProfile = parsed;
         }
         const legacyPin = localStorage.getItem('shared_calendar_admin_pin_v5');
-        state.ownerHash = localStorage.getItem(KEY_OWNER_HASH) || (legacyPin ? simpleHash(legacyPin) : simpleHash('1234'));
+        const savedOwnerHash = localStorage.getItem(KEY_OWNER_HASH) || '';
+        state.ownerHash = savedOwnerHash.startsWith('h_')
+          ? savedOwnerHash
+          : (legacyPin ? simpleHash(legacyPin) : simpleHash('1234'));
+
         const rawMemberHashes = localStorage.getItem(KEY_MEMBER_HASHES);
         if (rawMemberHashes) {
           const parsed = JSON.parse(rawMemberHashes);
           if (parsed && typeof parsed === 'object') state.memberHashes = parsed;
         }
-        const rawUser = localStorage.getItem(KEY_USER);
-        if (rawUser) {
-          const parsed = JSON.parse(rawUser);
-          if (parsed && typeof parsed === 'object') state.currentUser = parsed;
-        }
-        // 正式網址（github.io）未通過主管理者密碼驗證時，一律預設為共用成員，避免同事開啟即變成主帳號
-        const ownerVerified = localStorage.getItem(KEY_OWNER_VERIFIED) === '1';
-        if (isProductionHost() && state.currentUser?.role === 'owner' && !ownerVerified) {
-          state.currentUser = { name: '共用成員', email: '', role: 'member' };
-        }
+
         const rawSites = localStorage.getItem(KEY_SITES);
-        if (rawSites) {
-          const parsed = JSON.parse(rawSites);
-          if (Array.isArray(parsed)) state.sites = parsed;
-        }
+        if (rawSites) state.sites = JSON.parse(rawSites) || [];
+
         const rawMemos = localStorage.getItem(KEY_MEMOS);
         if (rawMemos) {
-          const parsed = JSON.parse(rawMemos);
-          if (Array.isArray(parsed)) {
-            state.memos = parsed
-              .filter(m => m && m.id !== SYS_AUTH_NOTE_ID)
-              .map(m => ({
-                ...m,
-                date: normalizeDateStr(m.date),
-                time: normalizeTimeStr(m.time)
-              }));
-          }
+          state.memos = (JSON.parse(rawMemos) || [])
+            .filter(m => m && m.id !== SYS_AUTH_NOTE_ID)
+            .map(m => ({
+              ...m,
+              date: normalizeDateStr(m.date),
+              time: normalizeTimeStr(m.time),
+              photos: Array.isArray(m.photos) ? m.photos : []
+            }));
         }
+
         const rawPersonal = localStorage.getItem(KEY_PERSONAL);
-        if (rawPersonal) {
-          const parsed = JSON.parse(rawPersonal);
-          if (parsed && typeof parsed === 'object') state.personalMemos = parsed;
-        }
-        if (!state.sites.length && !state.gasUrl) {
-          loadDemoData();
+        if (rawPersonal) state.personalMemos = JSON.parse(rawPersonal) || {};
+
+        const rawUser = localStorage.getItem(KEY_USER);
+        if (rawUser) {
+          const parsedUser = JSON.parse(rawUser);
+          if (parsedUser && parsedUser.role) state.currentUser = parsedUser;
         }
       } catch (e) {
+        console.error('載入本機資料失敗:', e);
+      }
+
+      if (!state.sites.length && !state.gasUrl) {
         loadDemoData();
+      }
+
+      // 正式網址（github.io）強制檢查：未經密碼驗證的裝置預設為共用成員
+      if (isProductionHost()) {
+        if (state.currentUser?.role === 'owner' && localStorage.getItem(KEY_OWNER_VERIFIED) !== '1') {
+          state.currentUser = { name: '共用成員', email: '', role: 'member' };
+          localStorage.setItem(KEY_USER, JSON.stringify(state.currentUser));
+        }
       }
     }
 
     function saveAllLocal() {
       try {
-        localStorage.setItem(KEY_OWNER_PROFILE, JSON.stringify(state.ownerProfile));
-        localStorage.setItem(KEY_OWNER_HASH, state.ownerHash);
-        localStorage.setItem(KEY_MEMBER_HASHES, JSON.stringify(state.memberHashes));
-        localStorage.setItem(KEY_USER, JSON.stringify(state.currentUser));
         localStorage.setItem(KEY_SITES, JSON.stringify(state.sites));
         localStorage.setItem(KEY_MEMOS, JSON.stringify(state.memos));
         localStorage.setItem(KEY_PERSONAL, JSON.stringify(state.personalMemos));
+        localStorage.setItem(KEY_USER, JSON.stringify(state.currentUser));
+        localStorage.setItem(KEY_OWNER_PROFILE, JSON.stringify(state.ownerProfile));
+        localStorage.setItem(KEY_OWNER_HASH, state.ownerHash);
+        localStorage.setItem(KEY_MEMBER_HASHES, JSON.stringify(state.memberHashes));
       } catch (e) {
-        toast('本機儲存空間不足，請減少照片數量或連線雲端', 'error');
+        toast('瀏覽器儲存空間不足，請減少照片數量', 'error');
       }
     }
 
-    // ==================== 可見工地與記事過濾 ====================
+    // ==================== 權限與工地過濾 ====================
     function getVisibleSites() {
       if (isOwner()) return state.sites;
-      const email = String(state.currentUser?.email || '').trim().toLowerCase();
-      if (!email) return [];
+      const myEmail = String(state.currentUser?.email || '').trim().toLowerCase();
+      if (!myEmail) return [];
       return state.sites.filter(s =>
-        Array.isArray(s.members) && s.members.some(m => String(m || '').trim().toLowerCase() === email)
+        Array.isArray(s.members) && s.members.some(m => String(m).trim().toLowerCase() === myEmail)
       );
     }
 
     function getVisibleMemos() {
-      const visibleNames = new Set(getVisibleSites().map(s => s.name));
-      return state.memos.filter(m => visibleNames.has(m.siteName));
+      const visibleSiteNames = new Set(getVisibleSites().map(s => s.name));
+      return state.memos.filter(m => {
+        if (!m || m.id === SYS_AUTH_NOTE_ID) return false;
+        if (!isOwner() && !visibleSiteNames.has(m.siteName)) return false;
+        if (state.selectedSiteFilter !== 'ALL' && m.siteName !== state.selectedSiteFilter) return false;
+        return true;
+      });
     }
 
     function getSiteColor(siteName) {
@@ -852,26 +861,27 @@
       return found?.color || '#4f46e5';
     }
 
-    // ==================== Google Apps Script 雲端同步 ====================
+    // ==================== 雲端 Apps Script 同步 ====================
     function generateGasCode(token) {
-      const safeToken = String(token || '').replace(/'/g, "\\'");
-      return `const ACCESS_TOKEN = '${safeToken}';
+      const t = String(token || '').replace(/'/g, "\\'");
+      return `const ACCESS_TOKEN = '${t}';
 const SHEET_NAME = '記事資料庫';
 const AUTH_PROP = 'AUTH_CONFIG_V1';
 
 function doPost(e) {
   try {
-    const d = JSON.parse((e && e.postData && e.postData.contents) || '{}');
+    const d = JSON.parse(e.postData.contents || '{}');
     if (ACCESS_TOKEN && String(d.token || '') !== ACCESS_TOKEN) {
-      return out({ status: 'error', message: '存取密碼錯誤' });
+      return out({ status: 'error', message: '密碼錯誤' });
     }
     const ss = SpreadsheetApp.getActiveSpreadsheet();
-    const sh = ss.getSheetByName(SHEET_NAME) || ss.insertSheet(SHEET_NAME);
+    let sh = ss.getSheetByName(SHEET_NAME);
+    if (!sh) sh = ss.insertSheet(SHEET_NAME);
     if (sh.getLastRow() === 0) {
-      sh.appendRow(['ID','日期','時間','工地案名','標題','內容','狀態','編輯者','信箱','照片JSON']);
+      sh.appendRow(['ID', '日期', '時間', '工地案名', '標題', '內容', '狀態', '編輯者', '信箱', '照片JSON']);
     }
-    const props = PropertiesService.getScriptProperties();
     const act = d.action || 'syncAll';
+    const props = PropertiesService.getScriptProperties();
 
     if (act === 'syncAll') {
       const rows = sh.getLastRow() < 2 ? [] : sh.getRange(2, 1, sh.getLastRow() - 1, 10).getValues()
@@ -893,8 +903,8 @@ function doPost(e) {
           };
         });
       let sites = [];
-      try { sites = JSON.parse(props.getProperty('SITES') || '[]'); } catch (err) {}
       let auth = {};
+      try { sites = JSON.parse(props.getProperty('SITES') || '[]'); } catch (err) {}
       try { auth = JSON.parse(props.getProperty(AUTH_PROP) || '{}'); } catch (err) {}
       return out({ status: 'ok', notes: rows, sites: sites, auth: auth });
     }
@@ -912,27 +922,22 @@ function doPost(e) {
     if (act === 'saveNote') {
       const n = d.note || {};
       const row = [
-        String(n.id || ''),
-        "'" + String(n.date || ''),
-        String(n.time || ''),
-        String(n.siteName || ''),
-        String(n.title || ''),
-        String(n.content || ''),
-        String(n.status || '待辦'),
-        String(n.updatedBy || ''),
-        String(n.updatedByEmail || ''),
+        n.id, n.date || '', n.time || '', n.siteName || '', n.title || '',
+        n.content || '', n.status || '待辦', n.updatedBy || '', n.updatedByEmail || '',
         JSON.stringify(n.photos || []).slice(0, 48000)
       ];
+      let updated = false;
       if (sh.getLastRow() >= 2) {
         const ids = sh.getRange(2, 1, sh.getLastRow() - 1, 1).getValues();
         for (let i = 0; i < ids.length; i++) {
           if (String(ids[i][0]) === String(n.id)) {
             sh.getRange(i + 2, 1, 1, 10).setValues([row]);
-            return out({ status: 'ok' });
+            updated = true;
+            break;
           }
         }
       }
-      sh.appendRow(row);
+      if (!updated) sh.appendRow(row);
       return out({ status: 'ok' });
     }
 
@@ -963,33 +968,62 @@ function out(obj) {
       if (!state.gasUrl) return null;
       const res = await fetch(state.gasUrl, {
         method: 'POST',
+        headers: { 'Content-Type': 'text/plain;charset=utf-8' },
         body: JSON.stringify({ ...payload, token: state.gasToken })
       });
-      const text = await res.text();
-      return JSON.parse(text);
+      return await res.json();
     }
 
-    function updateSyncBadge(status, label) {
-      const dot = document.getElementById('syncDot');
-      const txt = document.getElementById('syncText');
-      if (!dot || !txt) return;
-      const dotMap = {
-        idle: 'w-2 h-2 rounded-full bg-sky-500',
-        syncing: 'w-2 h-2 rounded-full bg-amber-500 animate-pulse',
-        ok: 'w-2 h-2 rounded-full bg-emerald-500',
-        error: 'w-2 h-2 rounded-full bg-rose-500'
+    async function pushAuthToCloud() {
+      if (!state.gasUrl) return;
+      const authPayload = {
+        ownerHash: state.ownerHash,
+        memberHashes: state.memberHashes
       };
-      dot.className = dotMap[status] || dotMap.idle;
-      txt.textContent = label;
+      // 同時寫入 saveAuth 與系統隱藏紀錄，舊版 Apps Script 免重新部署也能跨裝置同步密碼
+      try {
+        await callGas({ action: 'saveAuth', auth: authPayload });
+      } catch (e) {}
+      try {
+        await callGas({
+          action: 'saveNote',
+          note: {
+            id: SYS_AUTH_NOTE_ID,
+            date: '2099-12-31',
+            time: '00:00',
+            siteName: '__SYS__',
+            title: '__AUTH__',
+            content: JSON.stringify(authPayload),
+            status: '已完成',
+            updatedBy: 'SYS',
+            updatedByEmail: '',
+            photos: []
+          }
+        });
+      } catch (e) {}
+    }
+
+    function updateSyncStatusUI(mode, label) {
+      const dot = document.getElementById('syncDot');
+      const text = document.getElementById('syncText');
+      if (!dot || !text) return;
+      const map = {
+        ok: 'bg-emerald-500',
+        loading: 'bg-amber-500 animate-pulse',
+        error: 'bg-rose-500',
+        idle: 'bg-sky-500'
+      };
+      dot.className = `w-2 h-2 rounded-full ${map[mode] || map.idle}`;
+      text.textContent = label;
     }
 
     async function syncCloud(showMsg = false) {
       if (!state.gasUrl) {
-        updateSyncBadge('idle', '預覽模式（尚未連線主帳號雲端）');
+        updateSyncStatusUI('idle', '預覽模式（尚未連線主帳號雲端）');
         if (showMsg) toast('尚未設定雲端 Apps Script 網址', 'info');
         return false;
       }
-      updateSyncBadge('syncing', '正在同步主帳號雲端...');
+      updateSyncStatusUI('loading', '雲端同步中...');
       try {
         const res = await callGas({ action: 'syncAll' });
         if (res && res.status === 'ok') {
@@ -997,11 +1031,13 @@ function out(obj) {
             state.sites = res.sites;
           }
           if (Array.isArray(res.notes)) {
-            const sysAuthNote = res.notes.find(n => n.id === SYS_AUTH_NOTE_ID);
+            const sysAuthNote = res.notes.find(n => n && n.id === SYS_AUTH_NOTE_ID);
             if (sysAuthNote && sysAuthNote.content) {
               try {
                 const parsedAuth = JSON.parse(sysAuthNote.content);
-                if (parsedAuth.ownerHash) state.ownerHash = parsedAuth.ownerHash;
+                if (typeof parsedAuth.ownerHash === 'string' && parsedAuth.ownerHash.startsWith('h_')) {
+                  state.ownerHash = parsedAuth.ownerHash;
+                }
                 if (parsedAuth.memberHashes && typeof parsedAuth.memberHashes === 'object') {
                   state.memberHashes = { ...state.memberHashes, ...parsedAuth.memberHashes };
                 }
@@ -1017,60 +1053,37 @@ function out(obj) {
               }));
           }
           if (res.auth && typeof res.auth === 'object') {
-            if (res.auth.ownerHash) state.ownerHash = res.auth.ownerHash;
+            if (typeof res.auth.ownerHash === 'string' && res.auth.ownerHash.startsWith('h_')) {
+              state.ownerHash = res.auth.ownerHash;
+            }
             if (res.auth.memberHashes && typeof res.auth.memberHashes === 'object') {
               state.memberHashes = { ...state.memberHashes, ...res.auth.memberHashes };
             }
           }
           saveAllLocal();
           renderAll();
-          const t = new Date();
-          const hhmm = `${String(t.getHours()).padStart(2, '0')}:${String(t.getMinutes()).padStart(2, '0')}`;
-          updateSyncBadge('ok', `已同步主帳號雲端 (${hhmm})`);
-          if (showMsg) toast('雲端資料同步完成', 'success');
+          const nowHM = `${String(new Date().getHours()).padStart(2, '0')}:${String(new Date().getMinutes()).padStart(2, '0')}`;
+          updateSyncStatusUI('ok', `已同步主要者雲端 (${nowHM})`);
+          if (showMsg) toast('已完成雲端資料與密碼同步', 'success');
           return true;
+        } else {
+          updateSyncStatusUI('error', `雲端同步失敗：${res?.message || '請確認密碼'}`);
+          if (showMsg) toast(`同步失敗：${res?.message || '請檢查設定'}`, 'error');
+          return false;
         }
-        updateSyncBadge('error', res?.message || '雲端同步失敗');
-        if (showMsg) toast(res?.message || '雲端同步失敗', 'error');
-        return false;
-      } catch (e) {
-        updateSyncBadge('error', '無法連線雲端，請檢查網路或網址');
-        if (showMsg) toast('無法連線雲端，請檢查網路或 Apps Script 設定', 'error');
+      } catch (err) {
+        updateSyncStatusUI('error', '雲端連線逾時或網址異常');
+        if (showMsg) toast('無法連線至雲端 Apps Script', 'error');
         return false;
       }
     }
 
-    async function pushAuthToCloud() {
-      if (!state.gasUrl) return;
-      const authPayload = { ownerHash: state.ownerHash, memberHashes: state.memberHashes };
+    function applyPairConfigFromString(rawStr) {
+      const raw = String(rawStr || '').trim();
+      if (!raw) return false;
+      const idx = raw.indexOf('#sync_config=');
+      const encoded = idx >= 0 ? raw.slice(idx + '#sync_config='.length).trim() : raw;
       try {
-        await callGas({ action: 'saveAuth', auth: authPayload });
-      } catch (e) {}
-      // 同步寫入隱藏系統列，確保即使未重新部署 Apps Script 也能跨裝置同步密碼
-      try {
-        await callGas({
-          action: 'saveNote',
-          note: {
-            id: SYS_AUTH_NOTE_ID,
-            date: '1970-01-01',
-            time: '',
-            siteName: '__SYS__',
-            title: '__SYS_AUTH__',
-            content: JSON.stringify(authPayload),
-            status: '已完成',
-            updatedBy: 'SYSTEM',
-            updatedByEmail: '',
-            photos: []
-          }
-        });
-      } catch (e) {}
-    }
-
-    function applyPairConfigFromString(raw) {
-      try {
-        const s = String(raw || '').trim();
-        const idx = s.indexOf('#sync_config=');
-        const encoded = idx >= 0 ? s.slice(idx + '#sync_config='.length).trim() : s;
         const cfg = JSON.parse(decodeURIComponent(escape(atob(encoded))));
         if (!cfg?.u) return false;
         state.gasUrl = String(cfg.u).trim();
@@ -1088,8 +1101,8 @@ function out(obj) {
     // ==================== 畫面渲染 ====================
     function renderAll() {
       renderHeaderAndPermissions();
-      renderYearMonthSelects();
-      renderSiteFilters();
+      renderDateSelectors();
+      renderSiteFilterBar();
       renderCalendarGrid();
       renderSelectedDayPanel();
       renderPersonalMemos();
@@ -1097,111 +1110,108 @@ function out(obj) {
     }
 
     function renderHeaderAndPermissions() {
-      const ownerActive = isOwner();
+      const ownerMode = isOwner();
       document.querySelectorAll('.owner-only').forEach(el => {
-        el.classList.toggle('hidden', !ownerActive);
+        el.classList.toggle('hidden', !ownerMode);
       });
-      const name = state.currentUser?.name || (ownerActive ? '主帳號（管理者）' : '共用成員');
-      document.getElementById('accountBadgeLabel').textContent = name;
-      document.getElementById('accountBadgeAvatar').textContent = name.slice(0, 1);
 
-      const tabs = [
-        ['calendar', 'tabWorkCalendar', 'viewCalendar'],
-        ['personal', 'tabPersonal', 'viewPersonal'],
-        ['search', 'tabSearch', 'viewSearch']
-      ];
-      tabs.forEach(([key, btnId, viewId]) => {
-        const active = state.activeTab === key;
-        const btn = document.getElementById(btnId);
-        const view = document.getElementById(viewId);
-        if (btn) {
-          btn.className = active
-            ? 'px-3 py-1.5 rounded-lg text-xs sm:text-sm font-semibold bg-white text-indigo-700 shadow-sm'
-            : 'px-3 py-1.5 rounded-lg text-xs sm:text-sm font-medium text-slate-600 hover:text-slate-900';
-        }
-        if (view) view.classList.toggle('hidden', !active);
-      });
+      const avatar = document.getElementById('accountBadgeAvatar');
+      const label = document.getElementById('accountBadgeLabel');
+      const name = state.currentUser?.name || (ownerMode ? '主帳號（管理者）' : '共用成員');
+      if (avatar) avatar.textContent = ownerMode ? '主' : name.slice(0, 1);
+      if (label) label.textContent = name;
+
+      if (!state.gasUrl) {
+        updateSyncStatusUI('idle', '預覽模式（尚未連線主帳號雲端）');
+      }
     }
 
-    function renderYearMonthSelects() {
-      const ySel = document.getElementById('selectYear');
-      const mSel = document.getElementById('selectMonth');
-      if (!ySel.options.length) {
-        for (let y = state.viewYear - 3; y <= state.viewYear + 4; y++) {
+    function renderDateSelectors() {
+      const yearSel = document.getElementById('selectYear');
+      const monthSel = document.getElementById('selectMonth');
+      if (!yearSel || !monthSel) return;
+
+      if (!yearSel.options.length) {
+        const baseY = nowDate.getFullYear();
+        for (let y = baseY - 3; y <= baseY + 5; y++) {
           const opt = document.createElement('option');
           opt.value = String(y);
           opt.textContent = `${y} 年`;
-          ySel.appendChild(opt);
+          yearSel.appendChild(opt);
         }
       }
-      if (!mSel.options.length) {
+      if (!monthSel.options.length) {
         for (let m = 0; m < 12; m++) {
           const opt = document.createElement('option');
           opt.value = String(m);
           opt.textContent = `${m + 1} 月`;
-          mSel.appendChild(opt);
+          monthSel.appendChild(opt);
         }
       }
-      ySel.value = String(state.viewYear);
-      mSel.value = String(state.viewMonth);
+      yearSel.value = String(state.viewYear);
+      monthSel.value = String(state.viewMonth);
     }
 
-    function renderSiteFilters() {
+    function renderSiteFilterBar() {
       const bar = document.getElementById('siteFilterBar');
       const quickSel = document.getElementById('quickSiteSelect');
       const searchSel = document.getElementById('searchSite');
-      const visibleSites = getVisibleSites();
-      const visibleMemos = getVisibleMemos();
+      if (!bar) return;
 
+      const visibleSites = getVisibleSites();
       if (state.selectedSiteFilter !== 'ALL' && !visibleSites.some(s => s.name === state.selectedSiteFilter)) {
         state.selectedSiteFilter = 'ALL';
       }
 
-      bar.innerHTML = '';
-      const allBtn = document.createElement('button');
-      allBtn.type = 'button';
-      allBtn.className = `px-3 py-1 rounded-full text-xs font-semibold transition ${
-        state.selectedSiteFilter === 'ALL'
-          ? 'bg-slate-900 text-white'
-          : 'bg-slate-100 text-slate-600 hover:bg-slate-200'
-      }`;
-      allBtn.textContent = `${isOwner() ? '全部工地' : '我的工地'} (${visibleMemos.length})`;
-      allBtn.onclick = () => {
-        state.selectedSiteFilter = 'ALL';
-        renderAll();
-      };
-      bar.appendChild(allBtn);
+      const visibleNames = new Set(visibleSites.map(s => s.name));
+      const allCount = state.memos.filter(m => isOwner() || visibleNames.has(m.siteName)).length;
 
-      visibleSites.forEach(site => {
-        const count = visibleMemos.filter(m => m.siteName === site.name).length;
-        const active = state.selectedSiteFilter === site.name;
-        const btn = document.createElement('button');
-        btn.type = 'button';
-        btn.className = `px-3 py-1 rounded-full text-xs font-semibold border flex items-center gap-1.5 transition ${
-          active ? 'bg-indigo-50 border-indigo-400 text-indigo-800' : 'bg-white border-slate-200 text-slate-700 hover:bg-slate-50'
-        }`;
-        btn.innerHTML = `<span class="w-2 h-2 rounded-full" style="background:${escapeHtml(site.color)}"></span>${escapeHtml(site.name)} (${count})`;
-        btn.onclick = () => {
-          state.selectedSiteFilter = site.name;
-          renderAll();
-        };
-        bar.appendChild(btn);
+      let html = `<button type="button" data-site-filter="ALL" class="px-3 py-1 rounded-full text-xs font-semibold border transition ${
+        state.selectedSiteFilter === 'ALL'
+          ? 'bg-slate-900 text-white border-slate-900'
+          : 'bg-white text-slate-600 border-slate-200 hover:bg-slate-50'
+      }">${isOwner() ? '全部工地' : '我的工地'} (${allCount})</button>`;
+
+      visibleSites.forEach(s => {
+        const cnt = state.memos.filter(m => m.siteName === s.name).length;
+        const active = state.selectedSiteFilter === s.name;
+        html += `<button type="button" data-site-filter="${escapeHtml(s.name)}" class="px-3 py-1 rounded-full text-xs font-semibold border flex items-center gap-1.5 transition ${
+          active ? 'bg-indigo-50 text-indigo-800 border-indigo-400' : 'bg-white text-slate-700 border-slate-200 hover:bg-slate-50'
+        }"><span class="w-2 h-2 rounded-full" style="background:${escapeHtml(s.color || '#4f46e5')}"></span>${escapeHtml(s.name)} (${cnt})</button>`;
       });
 
-      const prevQuick = quickSel.value;
-      quickSel.innerHTML = visibleSites.length
-        ? visibleSites.map(s => `<option value="${escapeHtml(s.name)}">${escapeHtml(s.name)}</option>`).join('')
-        : '<option value="">尚未指派工地</option>';
-      if (visibleSites.some(s => s.name === prevQuick)) quickSel.value = prevQuick;
+      if (!visibleSites.length && !isOwner()) {
+        html += `<span class="text-xs text-amber-700 bg-amber-50 px-2.5 py-1 rounded-full border border-amber-200">尚未登入指派信箱或尚未被指派工地</span>`;
+      }
 
-      const prevSearch = searchSel.value || 'ALL';
-      searchSel.innerHTML = `<option value="ALL">全部可見工地</option>` +
-        visibleSites.map(s => `<option value="${escapeHtml(s.name)}">${escapeHtml(s.name)}</option>`).join('');
-      searchSel.value = prevSearch;
+      bar.innerHTML = html;
+      bar.querySelectorAll('[data-site-filter]').forEach(btn => {
+        btn.onclick = () => {
+          state.selectedSiteFilter = btn.getAttribute('data-site-filter');
+          renderSiteFilterBar();
+          renderCalendarGrid();
+          renderSelectedDayPanel();
+        };
+      });
+
+      // 更新快速新增與查詢下拉選單
+      const siteOpts = visibleSites.map(s => `<option value="${escapeHtml(s.name)}">${escapeHtml(s.name)}</option>`).join('');
+      if (quickSel) {
+        quickSel.innerHTML = siteOpts || '<option value="">無可用工地</option>';
+        if (state.selectedSiteFilter !== 'ALL') quickSel.value = state.selectedSiteFilter;
+      }
+      if (searchSel) {
+        const prevVal = searchSel.value || 'ALL';
+        searchSel.innerHTML = `<option value="ALL">全部工地</option>${siteOpts}`;
+        searchSel.value = prevVal;
+      }
     }
 
     function renderCalendarGrid() {
       const grid = document.getElementById('calendarGrid');
+      const countBadge = document.getElementById('monthCountBadge');
+      if (!grid) return;
+
       const y = state.viewYear;
       const m = state.viewMonth;
       const firstDay = new Date(y, m, 1);
@@ -1209,399 +1219,422 @@ function out(obj) {
       const startDate = new Date(y, m, 1 - startOffset);
       const todayStr = formatDateYMD(new Date());
 
-      const filteredMemos = getVisibleMemos().filter(memo =>
-        state.selectedSiteFilter === 'ALL' || memo.siteName === state.selectedSiteFilter
-      );
-      const monthPrefix = `${y}-${String(m + 1).padStart(2, '0')}-`;
-      const monthCount = filteredMemos.filter(memo => memo.date.startsWith(monthPrefix)).length;
-      document.getElementById('monthCountBadge').textContent = `本月 ${monthCount} 筆`;
+      const visibleMemos = getVisibleMemos();
+      const monthPrefix = `${y}-${String(m + 1).padStart(2, '0')}`;
+      const monthCount = visibleMemos.filter(item => item.date.startsWith(monthPrefix)).length;
+      if (countBadge) countBadge.textContent = `本月 ${monthCount} 筆`;
 
-      const byDate = {};
-      filteredMemos.forEach(memo => {
-        if (!byDate[memo.date]) byDate[memo.date] = [];
-        byDate[memo.date].push(memo);
+      const memosByDate = {};
+      visibleMemos.forEach(item => {
+        if (!memosByDate[item.date]) memosByDate[item.date] = [];
+        memosByDate[item.date].push(item);
       });
 
-      grid.innerHTML = '';
+      let html = '';
       for (let i = 0; i < 42; i++) {
-        const d = new Date(startDate);
-        d.setDate(startDate.getDate() + i);
-        const dateStr = formatDateYMD(d);
-        const inMonth = d.getMonth() === m;
-        const isToday = dateStr === todayStr;
-        const isSelected = dateStr === state.selectedDate;
-        const md = dateStr.slice(5);
-        const holiday = TW_HOLIDAYS[md] || '';
-        const dayMemos = byDate[dateStr] || [];
-
-        const cell = document.createElement('div');
-        cell.className = `min-h-[82px] sm:min-h-[104px] p-1.5 sm:p-2 cursor-pointer transition flex flex-col gap-1 ${
-          isSelected ? 'bg-indigo-50/70 ring-2 ring-inset ring-indigo-500' : inMonth ? 'bg-white hover:bg-slate-50' : 'bg-slate-50/60 text-slate-400'
-        }`;
-        cell.onclick = () => {
-          state.selectedDate = dateStr;
-          if (!inMonth) {
-            state.viewYear = d.getFullYear();
-            state.viewMonth = d.getMonth();
-          }
-          renderAll();
-        };
-
+        const d = new Date(startDate.getFullYear(), startDate.getMonth(), startDate.getDate() + i);
+        const ymd = formatDateYMD(d);
+        const inCurrentMonth = d.getMonth() === m;
+        const isToday = ymd === todayStr;
+        const isSelected = ymd === state.selectedDate;
+        const mmdd = `${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`;
+        const holiday = TW_HOLIDAYS[mmdd];
+        const dayMemos = memosByDate[ymd] || [];
         const dow = d.getDay();
-        const numColor = !inMonth ? 'text-slate-400' : dow === 0 ? 'text-rose-600' : dow === 6 ? 'text-indigo-600' : 'text-slate-800';
-        const numHtml = isToday
-          ? `<span class="w-6 h-6 rounded-full bg-indigo-600 text-white text-xs font-bold inline-flex items-center justify-center">${d.getDate()}</span>`
-          : `<span class="text-xs sm:text-sm font-semibold ${numColor}">${d.getDate()}</span>`;
 
-        const holidayHtml = holiday
-          ? `<span class="text-[10px] px-1.5 py-0.5 rounded bg-rose-50 text-rose-600 font-medium truncate max-w-[68px]">${escapeHtml(holiday)}</span>`
-          : '';
+        const dayNumClass = isToday
+          ? 'w-6 h-6 rounded-full bg-indigo-600 text-white flex items-center justify-center font-bold'
+          : (dow === 0 || holiday ? 'text-rose-600 font-semibold' : (dow === 6 ? 'text-indigo-600 font-semibold' : 'text-slate-700 font-semibold'));
 
-        const itemsHtml = dayMemos.slice(0, 3).map(memo => {
-          const c = getSiteColor(memo.siteName);
-          const photoTag = memo.photos?.length ? '📷 ' : '';
-          return `<div class="text-[10px] sm:text-[11px] px-1.5 py-0.5 rounded text-white font-medium truncate" style="background:${escapeHtml(c)}">${photoTag}${escapeHtml(memo.title)}</div>`;
+        const cellBg = isSelected
+          ? 'bg-indigo-50/70 ring-2 ring-inset ring-indigo-500'
+          : (holiday && inCurrentMonth ? 'bg-rose-50/30 hover:bg-slate-50' : (inCurrentMonth ? 'bg-white hover:bg-slate-50' : 'bg-slate-50/60 text-slate-400'));
+
+        const pills = dayMemos.slice(0, 3).map(item => {
+          const color = getSiteColor(item.siteName);
+          const photoTag = item.photos && item.photos.length ? '📷 ' : '';
+          return `<div class="px-1.5 py-0.5 rounded text-[10px] sm:text-[11px] font-medium text-white truncate" style="background:${escapeHtml(color)}">${photoTag}${escapeHtml(item.title)}</div>`;
         }).join('');
-        const moreHtml = dayMemos.length > 3
-          ? `<div class="text-[10px] text-slate-500 font-semibold">+${dayMemos.length - 3} 筆</div>`
-          : '';
+        const moreTag = dayMemos.length > 3 ? `<div class="text-[10px] text-slate-500 font-semibold">+${dayMemos.length - 3} 筆</div>` : '';
 
-        cell.innerHTML = `
-          <div class="flex items-center justify-between gap-1">
-            ${numHtml}
-            ${holidayHtml}
+        html += `<button type="button" data-date="${ymd}" class="min-h-[82px] sm:min-h-[108px] p-1.5 sm:p-2 text-left flex flex-col gap-1 transition ${cellBg}">
+          <div class="flex items-center justify-between gap-1 w-full">
+            <span class="text-xs ${dayNumClass} ${inCurrentMonth ? '' : 'opacity-45'}">${d.getDate()}</span>
+            ${holiday ? `<span class="px-1 py-0.5 rounded bg-rose-100 text-rose-700 text-[9px] font-semibold truncate max-w-[60px]">${escapeHtml(holiday)}</span>` : ''}
           </div>
-          <div class="space-y-1 overflow-hidden">${itemsHtml}${moreHtml}</div>
-        `;
-        grid.appendChild(cell);
+          <div class="w-full space-y-1 overflow-hidden">${pills}${moreTag}</div>
+        </button>`;
       }
+
+      grid.innerHTML = html;
+      grid.querySelectorAll('[data-date]').forEach(cell => {
+        cell.onclick = () => {
+          state.selectedDate = cell.getAttribute('data-date');
+          renderCalendarGrid();
+          renderSelectedDayPanel();
+        };
+      });
     }
 
-    function renderSelectedDayPanel() {
-      const dateStr = state.selectedDate;
-      const parts = dateStr.split('-').map(Number);
-      const d = new Date(parts[0], parts[1] - 1, parts[2]);
-      const todayStr = formatDateYMD(new Date());
-
-      document.getElementById('selectedDateTitle').textContent = `${parts[0]}年${parts[1]}月${parts[2]}日`;
-      document.getElementById('selectedDateBadge').classList.toggle('hidden', dateStr !== todayStr);
-
-      const list = getVisibleMemos().filter(m =>
-        m.date === dateStr && (state.selectedSiteFilter === 'ALL' || m.siteName === state.selectedSiteFilter)
-      );
-      document.getElementById('selectedDateMeta').textContent = `${WEEKDAYS[d.getDay()]} • 共 ${list.length} 筆記事（點擊狀態標籤可切換進度）`;
-
-      const container = document.getElementById('dayMemoList');
-      if (!list.length) {
-        container.innerHTML = `<div class="text-center py-8 text-sm text-slate-400 border border-dashed border-slate-200 rounded-xl">當日尚無工地記事</div>`;
-        return;
-      }
-      container.innerHTML = '';
-      list.forEach(memo => container.appendChild(createMemoCard(memo, false)));
+    function statusBadgeClass(status) {
+      if (status === '已完成') return 'bg-emerald-100 text-emerald-700 border-emerald-200';
+      if (status === '進行中') return 'bg-sky-100 text-sky-700 border-sky-200';
+      return 'bg-amber-100 text-amber-800 border-amber-200';
     }
 
-    function createMemoCard(memo, isPersonal) {
-      const card = document.createElement('div');
-      card.className = 'p-4 rounded-xl border border-slate-200 bg-white shadow-sm space-y-2.5';
-      const statusColors = {
-        '待辦': 'bg-slate-100 text-slate-700',
-        '進行中': 'bg-sky-100 text-sky-700',
-        '已完成': 'bg-emerald-100 text-emerald-700'
-      };
-      const siteBadge = isPersonal
-        ? `<span class="px-2 py-0.5 rounded-full text-[11px] font-semibold bg-violet-100 text-violet-700">個人私密</span>`
-        : `<span class="px-2.5 py-0.5 rounded-full text-[11px] font-semibold text-white" style="background:${escapeHtml(getSiteColor(memo.siteName))}">${escapeHtml(memo.siteName)}</span>`;
-
-      const photosHtml = Array.isArray(memo.photos) && memo.photos.length
-        ? `<div class="grid grid-cols-2 sm:grid-cols-4 gap-2 pt-1">${memo.photos.map(src =>
-            `<img src="${src}" alt="現場照片" class="memo-photo-thumb w-full h-24 object-cover rounded-lg border border-slate-200 cursor-zoom-in" />`
+    function renderMemoCard(item, isPersonal = false) {
+      const siteColor = isPersonal ? '#64748b' : getSiteColor(item.siteName);
+      const photosHtml = (item.photos && item.photos.length)
+        ? `<div class="grid grid-cols-2 sm:grid-cols-4 gap-2 pt-2">${item.photos.map((src, idx) =>
+            `<img src="${escapeHtml(src)}" data-lightbox-src="${escapeHtml(src)}" alt="現場照片 ${idx + 1}" class="w-full h-24 sm:h-28 object-cover rounded-xl border border-slate-200 cursor-pointer hover:opacity-90" />`
           ).join('')}</div>`
         : '';
 
-      card.innerHTML = `
+      return `<div class="p-4 rounded-2xl border border-slate-200 bg-white hover:border-indigo-200 transition space-y-2">
         <div class="flex items-start justify-between gap-2">
           <div class="flex items-center gap-2 flex-wrap">
-            ${siteBadge}
-            <button type="button" class="btn-toggle-status px-2.5 py-0.5 rounded-full text-[11px] font-semibold ${statusColors[memo.status] || statusColors['待辦']}">
-              ${escapeHtml(memo.status || '待辦')}
+            ${!isPersonal ? `<span class="px-2.5 py-0.5 rounded-full text-xs font-semibold text-white" style="background:${escapeHtml(siteColor)}">${escapeHtml(item.siteName || '未分類')}</span>` : '<span class="px-2.5 py-0.5 rounded-full text-xs font-semibold bg-slate-100 text-slate-700">個人</span>'}
+            <button type="button" data-cycle-status="${escapeHtml(item.id)}" data-personal="${isPersonal ? '1' : '0'}" class="px-2.5 py-0.5 rounded-full text-xs font-semibold border cursor-pointer ${statusBadgeClass(item.status)}" title="點擊切換狀態">
+              ${escapeHtml(item.status || '待辦')}
             </button>
-            ${memo.time ? `<span class="text-xs text-slate-400">🕒 ${escapeHtml(memo.time)}</span>` : ''}
+            ${item.time ? `<span class="text-xs text-slate-400">🕒 ${escapeHtml(item.time)}</span>` : ''}
           </div>
-          <div class="flex items-center gap-1 no-print">
-            <button type="button" class="btn-edit-memo px-2 py-1 rounded-lg text-xs text-slate-500 hover:bg-slate-100">✏️</button>
-            <button type="button" class="btn-del-memo px-2 py-1 rounded-lg text-xs text-rose-500 hover:bg-rose-50">✕</button>
+          <div class="flex items-center gap-1 shrink-0 no-print">
+            <button type="button" data-edit-memo="${escapeHtml(item.id)}" data-personal="${isPersonal ? '1' : '0'}" class="px-2 py-1 rounded-lg text-xs text-slate-500 hover:bg-slate-100">✎ 編輯</button>
+            <button type="button" data-delete-memo="${escapeHtml(item.id)}" data-personal="${isPersonal ? '1' : '0'}" class="px-2 py-1 rounded-lg text-xs text-rose-600 hover:bg-rose-50">✕</button>
           </div>
         </div>
-        <div class="font-bold text-slate-900 text-sm sm:text-base">${escapeHtml(memo.title)}</div>
-        ${memo.content ? `<div class="text-xs sm:text-sm text-slate-600 whitespace-pre-wrap">${escapeHtml(memo.content)}</div>` : ''}
+        <div class="font-bold text-slate-900 text-sm sm:text-base">${escapeHtml(item.title)}</div>
+        ${item.content ? `<div class="text-xs sm:text-sm text-slate-600 whitespace-pre-wrap leading-relaxed">${escapeHtml(item.content)}</div>` : ''}
         ${photosHtml}
-        <div class="text-[11px] text-slate-400 pt-1 border-t border-slate-100">
-          ${memo.date} • 編輯者：${escapeHtml(memo.updatedBy || '未署名')}${memo.updatedByEmail ? ` (${escapeHtml(memo.updatedByEmail)})` : ''}
-        </div>
-      `;
+        ${!isPersonal && (item.updatedBy || item.updatedByEmail) ? `<div class="pt-1 border-t border-slate-100 text-[11px] text-slate-400">編輯者：${escapeHtml(item.updatedBy || '')}${item.updatedByEmail ? ` (${escapeHtml(item.updatedByEmail)})` : ''}</div>` : ''}
+      </div>`;
+    }
 
-      card.querySelectorAll('.memo-photo-thumb').forEach(img => {
+    function bindMemoCardActions(container) {
+      if (!container) return;
+      container.querySelectorAll('[data-lightbox-src]').forEach(img => {
         img.onclick = () => {
-          document.getElementById('lightboxImg').src = img.src;
+          document.getElementById('lightboxImg').src = img.getAttribute('data-lightbox-src');
           document.getElementById('modalLightbox').classList.remove('hidden');
         };
       });
-
-      card.querySelector('.btn-toggle-status').onclick = async () => {
-        const order = ['待辦', '進行中', '已完成'];
-        const next = order[(order.indexOf(memo.status || '待辦') + 1) % order.length];
-        memo.status = next;
-        saveAllLocal();
-        renderAll();
-        if (!isPersonal && state.gasUrl) {
-          try { await callGas({ action: 'saveNote', note: memo }); } catch (e) {}
-        }
-      };
-
-      card.querySelector('.btn-edit-memo').onclick = () => openMemoModal(memo, isPersonal);
-
-      card.querySelector('.btn-del-memo').onclick = async () => {
-        if (isPersonal) {
-          const email = (state.currentUser?.email || 'guest').toLowerCase();
-          state.personalMemos[email] = (state.personalMemos[email] || []).filter(x => x.id !== memo.id);
-        } else {
-          state.memos = state.memos.filter(x => x.id !== memo.id);
-          if (state.gasUrl) {
-            try { await callGas({ action: 'deleteNote', id: memo.id }); } catch (e) {}
+      container.querySelectorAll('[data-cycle-status]').forEach(btn => {
+        btn.onclick = async () => {
+          const id = btn.getAttribute('data-cycle-status');
+          const isPers = btn.getAttribute('data-personal') === '1';
+          const order = ['待辦', '進行中', '已完成'];
+          if (isPers) {
+            const emailKey = getPersonalKey();
+            const list = state.personalMemos[emailKey] || [];
+            const target = list.find(m => m.id === id);
+            if (!target) return;
+            target.status = order[(order.indexOf(target.status) + 1) % order.length];
+            saveAllLocal();
+            renderPersonalMemos();
+          } else {
+            const target = state.memos.find(m => m.id === id);
+            if (!target) return;
+            target.status = order[(order.indexOf(target.status) + 1) % order.length];
+            target.updatedBy = state.currentUser.name;
+            target.updatedByEmail = state.currentUser.email;
+            saveAllLocal();
+            renderCalendarGrid();
+            renderSelectedDayPanel();
+            renderSearchView();
+            if (state.gasUrl) {
+              try { await callGas({ action: 'saveNote', note: target }); } catch (e) {}
+            }
           }
-        }
-        saveAllLocal();
-        renderAll();
-        toast('已刪除記事', 'info');
-      };
-
-      return card;
-    }
-
-    function renderPersonalMemos() {
-      const email = (state.currentUser?.email || 'guest').toLowerCase();
-      const list = state.personalMemos[email] || [];
-      const container = document.getElementById('personalMemoList');
-      if (!list.length) {
-        container.innerHTML = `<div class="text-center py-8 text-sm text-slate-400 border border-dashed border-slate-200 rounded-xl">目前尚無個人記事</div>`;
-        return;
-      }
-      container.innerHTML = '';
-      list.slice().sort((a, b) => (b.date || '').localeCompare(a.date || '')).forEach(m => {
-        container.appendChild(createMemoCard(m, true));
+        };
+      });
+      container.querySelectorAll('[data-edit-memo]').forEach(btn => {
+        btn.onclick = () => {
+          const id = btn.getAttribute('data-edit-memo');
+          const isPers = btn.getAttribute('data-personal') === '1';
+          openMemoModal(isPers, id);
+        };
+      });
+      container.querySelectorAll('[data-delete-memo]').forEach(btn => {
+        btn.onclick = async () => {
+          const id = btn.getAttribute('data-delete-memo');
+          const isPers = btn.getAttribute('data-personal') === '1';
+          if (isPers) {
+            const emailKey = getPersonalKey();
+            state.personalMemos[emailKey] = (state.personalMemos[emailKey] || []).filter(m => m.id !== id);
+            saveAllLocal();
+            renderPersonalMemos();
+            toast('已刪除個人記事', 'info');
+          } else {
+            state.memos = state.memos.filter(m => m.id !== id);
+            saveAllLocal();
+            renderAll();
+            if (state.gasUrl) {
+              try { await callGas({ action: 'deleteNote', id }); } catch (e) {}
+            }
+            toast('已刪除工地記事', 'info');
+          }
+        };
       });
     }
 
+    function renderSelectedDayPanel() {
+      const titleEl = document.getElementById('selectedDateTitle');
+      const badgeEl = document.getElementById('selectedDateBadge');
+      const metaEl = document.getElementById('selectedDateMeta');
+      const listEl = document.getElementById('dayMemoList');
+      if (!titleEl || !listEl) return;
+
+      const [yy, mm, dd] = state.selectedDate.split('-').map(Number);
+      const dObj = new Date(yy, mm - 1, dd);
+      titleEl.textContent = `${yy}年${mm}月${dd}日`;
+      if (badgeEl) badgeEl.classList.toggle('hidden', state.selectedDate !== formatDateYMD(new Date()));
+
+      const dayMemos = getVisibleMemos().filter(m => m.date === state.selectedDate);
+      if (metaEl) {
+        metaEl.textContent = `${WEEKDAYS[dObj.getDay()]} • 共 ${dayMemos.length} 筆記事（點擊狀態標籤可切換進度）`;
+      }
+
+      if (!dayMemos.length) {
+        listEl.innerHTML = `<div class="p-6 text-center rounded-2xl border border-dashed border-slate-200 text-xs sm:text-sm text-slate-400">當日尚無工地記事，可使用上方輸入框快速新增。</div>`;
+        return;
+      }
+
+      listEl.innerHTML = dayMemos.map(item => renderMemoCard(item, false)).join('');
+      bindMemoCardActions(listEl);
+    }
+
+    function getPersonalKey() {
+      return String(state.currentUser?.email || 'guest@local').trim().toLowerCase();
+    }
+
+    function renderPersonalMemos() {
+      const listEl = document.getElementById('personalMemoList');
+      if (!listEl) return;
+      const items = (state.personalMemos[getPersonalKey()] || []).slice().sort((a, b) => (b.date || '').localeCompare(a.date || ''));
+      if (!items.length) {
+        listEl.innerHTML = `<div class="p-6 text-center rounded-2xl border border-dashed border-slate-200 text-sm text-slate-400">尚無個人記事（目前信箱：${escapeHtml(getPersonalKey())}）。</div>`;
+        return;
+      }
+      listEl.innerHTML = items.map(item => renderMemoCard(item, true)).join('');
+      bindMemoCardActions(listEl);
+    }
+
     function renderSearchView() {
-      const kw = (document.getElementById('searchKeyword').value || '').trim().toLowerCase();
-      const siteVal = document.getElementById('searchSite').value || 'ALL';
-      const statusVal = document.getElementById('searchStatus').value || 'ALL';
-      const results = getVisibleMemos().filter(m => {
+      const listEl = document.getElementById('searchResultList');
+      if (!listEl) return;
+      const kw = String(document.getElementById('searchKeyword')?.value || '').trim().toLowerCase();
+      const siteVal = document.getElementById('searchSite')?.value || 'ALL';
+      const statusVal = document.getElementById('searchStatus')?.value || 'ALL';
+
+      const visibleSiteNames = new Set(getVisibleSites().map(s => s.name));
+      const matched = state.memos.filter(m => {
+        if (!isOwner() && !visibleSiteNames.has(m.siteName)) return false;
         if (siteVal !== 'ALL' && m.siteName !== siteVal) return false;
-        if (statusVal !== 'ALL' && (m.status || '待辦') !== statusVal) return false;
+        if (statusVal !== 'ALL' && m.status !== statusVal) return false;
         if (kw) {
-          const hay = `${m.title} ${m.content} ${m.updatedBy} ${m.siteName} ${m.date}`.toLowerCase();
+          const hay = `${m.title} ${m.content} ${m.siteName} ${m.updatedBy} ${m.updatedByEmail} ${m.date}`.toLowerCase();
           if (!hay.includes(kw)) return false;
         }
         return true;
       }).sort((a, b) => (b.date || '').localeCompare(a.date || ''));
 
-      const box = document.getElementById('searchResultList');
-      if (!results.length) {
-        box.innerHTML = `<div class="text-center py-8 text-sm text-slate-400 border border-dashed border-slate-200 rounded-xl">查無符合條件的記事</div>`;
+      if (!matched.length) {
+        listEl.innerHTML = `<div class="p-6 text-center rounded-2xl border border-dashed border-slate-200 text-sm text-slate-400">查無符合條件的工地記事。</div>`;
         return;
       }
-      box.innerHTML = '';
-      results.forEach(m => box.appendChild(createMemoCard(m, false)));
+      listEl.innerHTML = matched.map(item => `<div class="space-y-1"><div class="text-xs font-semibold text-slate-500 pl-1">📅 ${escapeHtml(item.date)}</div>${renderMemoCard(item, false)}</div>`).join('');
+      bindMemoCardActions(listEl);
     }
 
-    // ==================== 帳號彈窗與權限鎖定 ====================
-    function setAccountRoleTab(mode) {
-      state.accountTabMode = mode;
-      const isOwn = mode === 'owner';
-      const loggedInAsOwner = isOwner();
-      document.getElementById('roleTabOwner').className = `py-2 rounded-lg text-xs sm:text-sm font-semibold ${isOwn ? 'bg-white text-indigo-700 shadow-sm' : 'text-slate-600'}`;
-      document.getElementById('roleTabMember').className = `py-2 rounded-lg text-xs sm:text-sm font-semibold ${!isOwn ? 'bg-white text-indigo-700 shadow-sm' : 'text-slate-600'}`;
-      document.getElementById('ownerPasswordBlock').classList.toggle('hidden', !isOwn);
-      document.getElementById('memberPasswordBlock').classList.toggle('hidden', isOwn);
-      document.getElementById('ownerVerifyPasswordWrap').classList.toggle('hidden', !(isOwn && !loggedInAsOwner));
-      document.getElementById('ownerChangePasswordWrap').classList.toggle('hidden', !(isOwn && loggedInAsOwner));
+    // ==================== 帳號彈窗與權限控制 ====================
+    function setAccountRoleTab(role) {
+      state.accountTabMode = role;
+      const tabOwner = document.getElementById('roleTabOwner');
+      const tabMember = document.getElementById('roleTabMember');
+      const ownerBlock = document.getElementById('ownerPasswordBlock');
+      const memberBlock = document.getElementById('memberPasswordBlock');
+      const verifyWrap = document.getElementById('ownerVerifyPasswordWrap');
+      const changeWrap = document.getElementById('ownerChangePasswordWrap');
+      const nameInput = document.getElementById('inputAccountName');
+      const emailInput = document.getElementById('inputAccountEmail');
 
-      if (isOwn) {
-        document.getElementById('inputAccountName').value = state.ownerProfile.name || '主帳號（管理者）';
-        document.getElementById('inputAccountEmail').value = state.ownerProfile.email || 'owner@gmail.com';
+      const activeCls = 'py-2 rounded-lg text-xs sm:text-sm font-semibold bg-white text-indigo-700 shadow-sm';
+      const idleCls = 'py-2 rounded-lg text-xs sm:text-sm font-semibold text-slate-600';
+
+      if (role === 'owner') {
+        tabOwner.className = activeCls;
+        tabMember.className = idleCls;
+        ownerBlock.classList.remove('hidden');
+        memberBlock.classList.add('hidden');
+        const alreadyOwner = isOwner();
+        verifyWrap.classList.toggle('hidden', alreadyOwner);
+        changeWrap.classList.toggle('hidden', !alreadyOwner);
+        if (nameInput && !nameInput.value.trim()) nameInput.value = state.ownerProfile.name || '主帳號（管理者）';
+        if (emailInput && !emailInput.value.trim()) emailInput.value = state.ownerProfile.email || 'owner@gmail.com';
       } else {
-        document.getElementById('inputAccountName').value = loggedInAsOwner ? '' : (state.currentUser?.name || '');
-        document.getElementById('inputAccountEmail').value = loggedInAsOwner ? '' : (state.currentUser?.email || '');
+        tabOwner.className = idleCls;
+        tabMember.className = activeCls;
+        ownerBlock.classList.add('hidden');
+        memberBlock.classList.remove('hidden');
+        if (isOwner()) {
+          if (nameInput) nameInput.value = '';
+          if (emailInput) emailInput.value = '';
+        }
       }
     }
 
     function renderOwnerMemberDirectory() {
-      const box = document.getElementById('ownerMemberList');
-      const map = {};
-      state.sites.forEach(site => {
-        (site.members || []).forEach(m => {
-          const email = String(m || '').trim().toLowerCase();
-          if (!email) return;
-          if (!map[email]) map[email] = [];
-          map[email].push(site.name);
+      const container = document.getElementById('ownerMemberList');
+      if (!container) return;
+      const memberMap = {};
+      state.sites.forEach(s => {
+        (s.members || []).forEach(em => {
+          const key = String(em || '').trim().toLowerCase();
+          if (!key) return;
+          if (!memberMap[key]) memberMap[key] = [];
+          memberMap[key].push(s.name);
         });
       });
-      const emails = Object.keys(map);
+
+      const emails = Object.keys(memberMap);
       if (!emails.length) {
-        box.innerHTML = `<div class="text-xs text-slate-400">尚未在工地指派任何共用成員信箱。</div>`;
+        container.innerHTML = `<div class="text-xs text-slate-400">尚未指派任何共用成員，請至「🏗 管理工地案名」加入成員信箱。</div>`;
         return;
       }
-      box.innerHTML = '';
-      emails.forEach(email => {
+
+      container.innerHTML = emails.map(email => {
         const hasPwd = Boolean(state.memberHashes[email]);
-        const row = document.createElement('div');
-        row.className = 'flex items-center justify-between gap-2 p-2.5 rounded-xl border border-slate-200 bg-slate-50 text-xs';
-        row.innerHTML = `
+        return `<div class="p-2.5 rounded-xl bg-slate-50 border border-slate-200 flex items-center justify-between gap-2">
           <div class="min-w-0">
-            <div class="font-semibold text-slate-800 truncate">${escapeHtml(email)}</div>
-            <div class="text-[11px] text-slate-500 truncate">工地：${escapeHtml(map[email].join('、'))} • ${hasPwd ? '已綁定密碼' : '尚未設定密碼'}</div>
+            <div class="text-xs font-semibold text-slate-800 truncate">👤 ${escapeHtml(email)} ${hasPwd ? '<span class="text-emerald-600">(已設密碼)</span>' : '<span class="text-slate-400">(未設密碼)</span>'}</div>
+            <div class="text-[11px] text-slate-500 truncate">工地：${escapeHtml(memberMap[email].join('、'))}</div>
           </div>
-          <div class="flex items-center gap-1 shrink-0">
-            <button type="button" class="btn-reset-member-pwd px-2 py-1 rounded-lg bg-white border border-slate-200 text-amber-700 font-semibold hover:bg-amber-50">🔑 重設密碼</button>
-            <button type="button" class="btn-remove-member px-2 py-1 rounded-lg bg-white border border-slate-200 text-rose-600 font-semibold hover:bg-rose-50">✕</button>
+          <div class="flex items-center gap-1.5 shrink-0">
+            <button type="button" data-reset-member-pwd="${escapeHtml(email)}" class="px-2 py-1 rounded-lg text-[11px] font-semibold bg-amber-50 text-amber-800 border border-amber-200 hover:bg-amber-100">🔑 重設密碼</button>
+            <button type="button" data-remove-member="${escapeHtml(email)}" class="px-2 py-1 rounded-lg text-[11px] font-semibold bg-rose-50 text-rose-700 border border-rose-200 hover:bg-rose-100">✕</button>
           </div>
-        `;
-        row.querySelector('.btn-reset-member-pwd').onclick = async () => {
+        </div>`;
+      }).join('');
+
+      container.querySelectorAll('[data-reset-member-pwd]').forEach(btn => {
+        btn.onclick = async () => {
+          const email = btn.getAttribute('data-reset-member-pwd');
           delete state.memberHashes[email];
           saveAllLocal();
           await pushAuthToCloud();
           renderOwnerMemberDirectory();
-          toast(`已重設 ${email} 的個人密碼，下次登入可重新設定`, 'success');
+          toast(`已重設 ${email} 的個人密碼，下次登入可重新自設`, 'success');
         };
-        row.querySelector('.btn-remove-member').onclick = async () => {
+      });
+
+      container.querySelectorAll('[data-remove-member]').forEach(btn => {
+        btn.onclick = async () => {
+          const email = btn.getAttribute('data-remove-member');
           state.sites.forEach(s => {
-            s.members = (s.members || []).filter(x => String(x || '').trim().toLowerCase() !== email);
+            s.members = (s.members || []).filter(m => String(m).trim().toLowerCase() !== email);
           });
+          delete state.memberHashes[email];
           saveAllLocal();
           if (state.gasUrl) {
             try { await callGas({ action: 'saveSites', sites: state.sites }); } catch (e) {}
+            await pushAuthToCloud();
           }
           renderOwnerMemberDirectory();
           renderAll();
-          toast(`已自所有工地移除 ${email}`, 'info');
+          toast(`已從所有工地移除 ${email}`, 'info');
         };
-        box.appendChild(row);
       });
     }
 
     function openAccountModal() {
-      const ownerActive = isOwner();
-      document.getElementById('ownerSessionBanner').classList.toggle('hidden', !ownerActive);
-      document.getElementById('roleTabsWrap').classList.remove('hidden');
+      const ownerMode = isOwner();
+      document.getElementById('ownerSessionBanner').classList.toggle('hidden', !ownerMode);
       document.getElementById('memberCloudHint').classList.toggle('hidden', Boolean(state.gasUrl));
+      document.getElementById('inputAccountName').value = state.currentUser?.name || '';
+      document.getElementById('inputAccountEmail').value = state.currentUser?.email || '';
       document.getElementById('inputOwnerPassword').value = '';
       document.getElementById('inputNewOwnerPassword').value = '';
       document.getElementById('inputMemberPassword').value = '';
-      setAccountRoleTab(ownerActive ? 'owner' : 'member');
-      if (ownerActive) renderOwnerMemberDirectory();
+      setAccountRoleTab(ownerMode ? 'owner' : 'member');
+      renderOwnerMemberDirectory();
       document.getElementById('modalAccount').classList.remove('hidden');
     }
 
     // ==================== 管理工地彈窗 ====================
     function openSitesModal() {
       state.draftSites = state.sites.map(s => ({ ...s, members: [...(s.members || [])] }));
-      renderSiteManageList();
+      renderDraftSitesList();
       document.getElementById('modalSites').classList.remove('hidden');
     }
 
-    function renderSiteManageList() {
+    function renderDraftSitesList() {
       const box = document.getElementById('siteManageList');
+      if (!box) return;
       if (!state.draftSites.length) {
-        box.innerHTML = `<div class="text-center py-6 text-xs text-slate-400">尚未建立任何工地</div>`;
+        box.innerHTML = `<div class="text-xs text-slate-400 text-center py-4">尚未建立任何工地。</div>`;
         return;
       }
-      box.innerHTML = '';
-      state.draftSites.forEach((site, idx) => {
-        const row = document.createElement('div');
-        row.className = 'p-3 rounded-xl border border-slate-200 bg-slate-50/70 space-y-2';
-        row.innerHTML = `
+      box.innerHTML = state.draftSites.map((s, idx) => `
+        <div class="p-3 rounded-xl border border-slate-200 bg-slate-50/70 space-y-2">
           <div class="flex items-center gap-2">
-            <input type="color" value="${escapeHtml(site.color || '#0d9488')}" class="site-color w-9 h-9 rounded-lg border border-slate-200 cursor-pointer" />
-            <input type="text" value="${escapeHtml(site.name)}" class="site-name flex-1 px-3 py-1.5 rounded-lg border border-slate-200 bg-white text-sm font-semibold" />
-            <button type="button" class="site-del px-2.5 py-1.5 rounded-lg text-xs font-semibold text-rose-600 hover:bg-rose-50">刪除</button>
+            <input type="color" data-site-color="${idx}" value="${escapeHtml(s.color || '#0d9488')}" class="w-10 h-9 rounded-lg border border-slate-200 cursor-pointer" />
+            <input type="text" data-site-name="${idx}" value="${escapeHtml(s.name)}" class="flex-1 px-3 py-1.5 rounded-lg border border-slate-200 bg-white text-sm font-semibold" />
+            <button type="button" data-del-site="${idx}" class="px-2.5 py-1.5 rounded-lg text-xs font-semibold text-rose-600 hover:bg-rose-50">刪除</button>
           </div>
-          <input type="text" value="${escapeHtml((site.members || []).join(', '))}" placeholder="指派成員信箱（半形逗號分隔）" class="site-members w-full px-3 py-1.5 rounded-lg border border-slate-200 bg-white text-xs" />
-        `;
-        row.querySelector('.site-color').oninput = e => { state.draftSites[idx].color = e.target.value; };
-        row.querySelector('.site-name').oninput = e => { state.draftSites[idx].name = e.target.value; };
-        row.querySelector('.site-members').oninput = e => {
-          state.draftSites[idx].members = e.target.value.split(',').map(x => x.trim().toLowerCase()).filter(Boolean);
+          <input type="text" data-site-members="${idx}" value="${escapeHtml((s.members || []).join(', '))}" placeholder="指派成員信箱（半形逗號分隔）" class="w-full px-3 py-1.5 rounded-lg border border-slate-200 bg-white text-xs" />
+        </div>
+      `).join('');
+
+      box.querySelectorAll('[data-site-color]').forEach(el => {
+        el.onchange = () => { state.draftSites[Number(el.getAttribute('data-site-color'))].color = el.value; };
+      });
+      box.querySelectorAll('[data-site-name]').forEach(el => {
+        el.oninput = () => { state.draftSites[Number(el.getAttribute('data-site-name'))].name = el.value.trim(); };
+      });
+      box.querySelectorAll('[data-site-members]').forEach(el => {
+        el.oninput = () => {
+          const list = el.value.split(/[,，\s]+/).map(v => v.trim().toLowerCase()).filter(Boolean);
+          state.draftSites[Number(el.getAttribute('data-site-members'))].members = Array.from(new Set(list));
         };
-        row.querySelector('.site-del').onclick = () => {
-          state.draftSites.splice(idx, 1);
-          renderSiteManageList();
+      });
+      box.querySelectorAll('[data-del-site]').forEach(btn => {
+        btn.onclick = () => {
+          state.draftSites.splice(Number(btn.getAttribute('data-del-site')), 1);
+          renderDraftSitesList();
         };
-        box.appendChild(row);
       });
     }
 
-    // ==================== 記事彈窗與照片壓縮 ====================
-    function openMemoModal(existingMemo = null, isPersonal = false) {
-      state.editingMemoId = existingMemo ? existingMemo.id : null;
-      state.editingIsPersonal = isPersonal;
-      state.draftPhotos = existingMemo && Array.isArray(existingMemo.photos) ? [...existingMemo.photos] : [];
-
-      document.getElementById('memoModalTitle').textContent = existingMemo
-        ? (isPersonal ? '編輯個人記事' : '編輯工作記事')
-        : (isPersonal ? '新增個人記事' : '新增工作記事');
-      document.getElementById('memoSiteRow').classList.toggle('hidden', isPersonal);
-
-      const siteSel = document.getElementById('inputMemoSite');
-      const visibleSites = getVisibleSites();
-      siteSel.innerHTML = visibleSites.length
-        ? visibleSites.map(s => `<option value="${escapeHtml(s.name)}">${escapeHtml(s.name)}</option>`).join('')
-        : '<option value="">尚未指派工地</option>';
-
-      document.getElementById('inputMemoDate').value = existingMemo?.date || state.selectedDate;
-      document.getElementById('inputMemoTime').value = existingMemo?.time || '';
-      if (existingMemo?.siteName) {
-        siteSel.value = existingMemo.siteName;
-      } else if (state.selectedSiteFilter !== 'ALL') {
-        siteSel.value = state.selectedSiteFilter;
-      }
-      document.getElementById('inputMemoStatus').value = existingMemo?.status || '待辦';
-      document.getElementById('inputMemoTitle').value = existingMemo?.title || '';
-      document.getElementById('inputMemoContent').value = existingMemo?.content || '';
-      document.getElementById('inputMemoPhotos').value = '';
-      renderDraftPhotos();
-      document.getElementById('modalMemo').classList.remove('hidden');
-    }
-
+    // ==================== 記事新增 / 編輯彈窗 ====================
     function renderDraftPhotos() {
       const box = document.getElementById('memoPhotoPreview');
-      box.innerHTML = '';
-      state.draftPhotos.forEach((src, idx) => {
-        const wrap = document.createElement('div');
-        wrap.className = 'relative';
-        wrap.innerHTML = `
-          <img src="${src}" alt="預覽" class="w-full h-20 object-cover rounded-lg border border-slate-200" />
-          <button type="button" class="absolute top-1 right-1 w-5 h-5 rounded-full bg-slate-900/75 text-white text-[10px]">✕</button>
-        `;
-        wrap.querySelector('button').onclick = () => {
-          state.draftPhotos.splice(idx, 1);
+      if (!box) return;
+      box.innerHTML = state.draftPhotos.map((src, idx) => `
+        <div class="relative group">
+          <img src="${escapeHtml(src)}" class="w-full h-20 object-cover rounded-xl border border-slate-200" />
+          <button type="button" data-rm-photo="${idx}" class="absolute top-1 right-1 w-5 h-5 rounded-full bg-rose-600 text-white text-[10px] font-bold">✕</button>
+        </div>
+      `).join('');
+      box.querySelectorAll('[data-rm-photo]').forEach(btn => {
+        btn.onclick = () => {
+          state.draftPhotos.splice(Number(btn.getAttribute('data-rm-photo')), 1);
           renderDraftPhotos();
         };
-        box.appendChild(wrap);
       });
     }
 
     function compressImageFile(file) {
-      return new Promise(resolve => {
+      return new Promise((resolve, reject) => {
         const reader = new FileReader();
-        reader.onload = () => {
+        reader.onload = ev => {
           const img = new Image();
           img.onload = () => {
             const maxDim = 900;
             let w = img.width;
             let h = img.height;
             if (w > maxDim || h > maxDim) {
-              if (w > h) { h = Math.round(h * maxDim / w); w = maxDim; }
+              if (w >= h) { h = Math.round(h * maxDim / w); w = maxDim; }
               else { w = Math.round(w * maxDim / h); h = maxDim; }
             }
             const c = document.createElement('canvas');
@@ -1610,294 +1643,313 @@ function out(obj) {
             c.getContext('2d').drawImage(img, 0, 0, w, h);
             resolve(c.toDataURL('image/jpeg', 0.72));
           };
-          img.onerror = () => resolve(null);
-          img.src = reader.result;
+          img.onerror = reject;
+          img.src = ev.target.result;
         };
-        reader.onerror = () => resolve(null);
+        reader.onerror = reject;
         reader.readAsDataURL(file);
       });
     }
 
+    function openMemoModal(isPersonal = false, editId = null) {
+      state.editingIsPersonal = isPersonal;
+      state.editingMemoId = editId;
+      state.draftPhotos = [];
+
+      const siteSel = document.getElementById('inputMemoSite');
+      const visibleSites = getVisibleSites();
+      siteSel.innerHTML = visibleSites.map(s => `<option value="${escapeHtml(s.name)}">${escapeHtml(s.name)}</option>`).join('') || '<option value="未分類">未分類</option>';
+      document.getElementById('memoSiteRow').classList.toggle('hidden', isPersonal);
+
+      let existing = null;
+      if (editId) {
+        existing = isPersonal
+          ? (state.personalMemos[getPersonalKey()] || []).find(m => m.id === editId)
+          : state.memos.find(m => m.id === editId);
+      }
+
+      document.getElementById('memoModalTitle').textContent = editId
+        ? (isPersonal ? '編輯個人記事' : '編輯工作記事')
+        : (isPersonal ? '新增個人記事' : '新增工作記事');
+      document.getElementById('inputMemoDate').value = existing?.date || state.selectedDate;
+      document.getElementById('inputMemoTime').value = existing?.time || '';
+      document.getElementById('inputMemoStatus').value = existing?.status || '待辦';
+      document.getElementById('inputMemoTitle').value = existing?.title || '';
+      document.getElementById('inputMemoContent').value = existing?.content || '';
+      if (existing?.siteName) siteSel.value = existing.siteName;
+      else if (state.selectedSiteFilter !== 'ALL') siteSel.value = state.selectedSiteFilter;
+
+      state.draftPhotos = Array.isArray(existing?.photos) ? [...existing.photos] : [];
+      document.getElementById('inputMemoPhotos').value = '';
+      renderDraftPhotos();
+      document.getElementById('modalMemo').classList.remove('hidden');
+    }
+
     // ==================== 事件綁定 ====================
+    function switchViewTab(tab) {
+      state.activeTab = tab;
+      document.getElementById('viewCalendar').classList.toggle('hidden', tab !== 'calendar');
+      document.getElementById('viewPersonal').classList.toggle('hidden', tab !== 'personal');
+      document.getElementById('viewSearch').classList.toggle('hidden', tab !== 'search');
+
+      const map = {
+        calendar: 'tabWorkCalendar',
+        personal: 'tabPersonal',
+        search: 'tabSearch'
+      };
+      Object.entries(map).forEach(([k, id]) => {
+        const btn = document.getElementById(id);
+        if (!btn) return;
+        btn.className = k === tab
+          ? 'px-3 py-1.5 rounded-lg text-xs sm:text-sm font-semibold bg-white text-indigo-700 shadow-sm'
+          : 'px-3 py-1.5 rounded-lg text-xs sm:text-sm font-medium text-slate-600 hover:text-slate-900';
+      });
+    }
+
     function bindEvents() {
-      document.getElementById('tabWorkCalendar').onclick = () => { state.activeTab = 'calendar'; renderAll(); };
-      document.getElementById('tabPersonal').onclick = () => { state.activeTab = 'personal'; renderAll(); };
-      document.getElementById('tabSearch').onclick = () => { state.activeTab = 'search'; renderAll(); };
+      // 導覽頁籤
+      document.getElementById('tabWorkCalendar').onclick = () => switchViewTab('calendar');
+      document.getElementById('tabPersonal').onclick = () => { switchViewTab('personal'); renderPersonalMemos(); };
+      document.getElementById('tabSearch').onclick = () => { switchViewTab('search'); renderSearchView(); };
 
-      document.getElementById('btnPrevMonth').onclick = () => {
-        state.viewMonth--;
-        if (state.viewMonth < 0) { state.viewMonth = 11; state.viewYear--; }
-        renderAll();
-      };
-      document.getElementById('btnNextMonth').onclick = () => {
-        state.viewMonth++;
-        if (state.viewMonth > 11) { state.viewMonth = 0; state.viewYear++; }
-        renderAll();
-      };
-      document.getElementById('selectYear').onchange = e => { state.viewYear = Number(e.target.value); renderAll(); };
-      document.getElementById('selectMonth').onchange = e => { state.viewMonth = Number(e.target.value); renderAll(); };
-
+      // 頂部功能按鈕
+      document.getElementById('btnOpenAccount').onclick = openAccountModal;
       document.getElementById('btnToday').onclick = () => {
-        const t = new Date();
-        state.viewYear = t.getFullYear();
-        state.viewMonth = t.getMonth();
-        state.selectedDate = formatDateYMD(t);
-        state.activeTab = 'calendar';
-        renderAll();
+        const d = new Date();
+        state.viewYear = d.getFullYear();
+        state.viewMonth = d.getMonth();
+        state.selectedDate = formatDateYMD(d);
+        renderDateSelectors();
+        renderCalendarGrid();
+        renderSelectedDayPanel();
       };
       document.getElementById('btnSyncNow').onclick = () => syncCloud(true);
-      document.getElementById('btnPrint').onclick = () => window.print();
+      document.getElementById('btnOpenCloud').onclick = () => {
+        document.getElementById('inputGasUrl').value = state.gasUrl;
+        document.getElementById('inputGasToken').value = state.gasToken;
+        document.getElementById('inputFolderId').value = state.driveFolderId;
+        document.getElementById('gasCodePreview').textContent = generateGasCode(state.gasToken || '889922');
+        document.getElementById('modalCloud').classList.remove('hidden');
+      };
       document.getElementById('btnOpenDrive').onclick = () => {
         if (!state.driveFolderId) {
-          toast('尚未設定雲端資料夾網址或 ID', 'info');
+          toast('請先在「雲端共用設定」填入雲端資料夾網址或 ID', 'info');
           return;
         }
         const url = state.driveFolderId.startsWith('http')
           ? state.driveFolderId
           : `https://drive.google.com/drive/folders/${state.driveFolderId}`;
-        window.open(url, '_blank');
+        window.open(url, '_blank', 'noopener');
+      };
+      document.getElementById('btnNewMemoTop').onclick = () => openMemoModal(state.activeTab === 'personal', null);
+      document.getElementById('btnAddDayMemo').onclick = () => openMemoModal(false, null);
+      document.getElementById('btnAddPersonalMemo').onclick = () => openMemoModal(true, null);
+      document.getElementById('btnManageSites').onclick = openSitesModal;
+      document.getElementById('btnPrint').onclick = () => window.print();
+
+      // 月份切換
+      document.getElementById('btnPrevMonth').onclick = () => {
+        state.viewMonth--;
+        if (state.viewMonth < 0) { state.viewMonth = 11; state.viewYear--; }
+        renderDateSelectors();
+        renderCalendarGrid();
+      };
+      document.getElementById('btnNextMonth').onclick = () => {
+        state.viewMonth++;
+        if (state.viewMonth > 11) { state.viewMonth = 0; state.viewYear++; }
+        renderDateSelectors();
+        renderCalendarGrid();
+      };
+      document.getElementById('selectYear').onchange = e => {
+        state.viewYear = Number(e.target.value);
+        renderCalendarGrid();
+      };
+      document.getElementById('selectMonth').onchange = e => {
+        state.viewMonth = Number(e.target.value);
+        renderCalendarGrid();
       };
 
-      // 新增記事
-      document.getElementById('btnNewMemoTop').onclick = () => openMemoModal(null, state.activeTab === 'personal');
-      document.getElementById('btnAddDayMemo').onclick = () => openMemoModal(null, false);
-      document.getElementById('btnAddPersonalMemo').onclick = () => openMemoModal(null, true);
-
-      const handleQuickAdd = async () => {
-        const title = document.getElementById('quickMemoInput').value.trim();
-        const siteName = document.getElementById('quickSiteSelect').value;
+      // 快速新增記事
+      const doQuickAdd = async () => {
+        const input = document.getElementById('quickMemoInput');
+        const title = input.value.trim();
         if (!title) return;
+        const siteName = document.getElementById('quickSiteSelect').value;
         if (!siteName) {
-          toast('請先登入被指派工地的帳號或建立工地', 'error');
+          toast('請先登入並確認已被指派工地', 'error');
           return;
         }
-        const memo = {
-          id: 'memo_' + Date.now(),
+        const item = {
+          id: 'memo_' + Date.now() + '_' + Math.random().toString(36).slice(2, 6),
           date: state.selectedDate,
-          time: '',
+          time: `${String(new Date().getHours()).padStart(2, '0')}:${String(new Date().getMinutes()).padStart(2, '0')}`,
           siteName,
           title,
           content: '',
           status: '待辦',
-          updatedBy: state.currentUser?.name || '成員',
-          updatedByEmail: state.currentUser?.email || '',
+          updatedBy: state.currentUser.name || '成員',
+          updatedByEmail: state.currentUser.email || '',
           photos: []
         };
-        state.memos.unshift(memo);
-        document.getElementById('quickMemoInput').value = '';
+        state.memos.push(item);
+        input.value = '';
         saveAllLocal();
         renderAll();
         if (state.gasUrl) {
-          try { await callGas({ action: 'saveNote', note: memo }); } catch (e) {}
+          try { await callGas({ action: 'saveNote', note: item }); } catch (e) {}
         }
-        toast('已新增當日記事', 'success');
+        toast('已新增工作記事', 'success');
       };
-      document.getElementById('btnQuickAdd').onclick = handleQuickAdd;
-      document.getElementById('quickMemoInput').onkeydown = e => { if (e.key === 'Enter') handleQuickAdd(); };
+      document.getElementById('btnQuickAdd').onclick = doQuickAdd;
+      document.getElementById('quickMemoInput').onkeydown = e => {
+        if (e.key === 'Enter') { e.preventDefault(); doQuickAdd(); }
+      };
 
-      // 記事表單
-      document.getElementById('btnCloseMemo').onclick = () => document.getElementById('modalMemo').classList.add('hidden');
-      document.getElementById('btnCancelMemo').onclick = () => document.getElementById('modalMemo').classList.add('hidden');
-      document.getElementById('inputMemoPhotos').onchange = async e => {
-        const files = Array.from(e.target.files || []);
-        for (const f of files) {
-          const dataUrl = await compressImageFile(f);
-          if (dataUrl) state.draftPhotos.push(dataUrl);
-        }
-        renderDraftPhotos();
-      };
-      document.getElementById('memoForm').onsubmit = async e => {
-        e.preventDefault();
-        const date = document.getElementById('inputMemoDate').value;
-        const time = document.getElementById('inputMemoTime').value;
-        const siteName = document.getElementById('inputMemoSite').value;
-        const status = document.getElementById('inputMemoStatus').value;
-        const title = document.getElementById('inputMemoTitle').value.trim();
-        const content = document.getElementById('inputMemoContent').value.trim();
-        if (!title) return;
-
-        if (state.editingIsPersonal) {
-          const email = (state.currentUser?.email || 'guest').toLowerCase();
-          if (!state.personalMemos[email]) state.personalMemos[email] = [];
-          const list = state.personalMemos[email];
-          if (state.editingMemoId) {
-            const target = list.find(x => x.id === state.editingMemoId);
-            if (target) Object.assign(target, { date, time, status, title, content, photos: [...state.draftPhotos] });
-          } else {
-            list.unshift({
-              id: 'pm_' + Date.now(),
-              date, time, status, title, content,
-              updatedBy: state.currentUser?.name || '個人',
-              updatedByEmail: state.currentUser?.email || '',
-              photos: [...state.draftPhotos]
-            });
-          }
-        } else {
-          if (!siteName) {
-            toast('請選擇工地案名', 'error');
-            return;
-          }
-          let savedMemo;
-          if (state.editingMemoId) {
-            savedMemo = state.memos.find(x => x.id === state.editingMemoId);
-            if (savedMemo) {
-              Object.assign(savedMemo, {
-                date, time, siteName, status, title, content,
-                updatedBy: state.currentUser?.name || savedMemo.updatedBy,
-                updatedByEmail: state.currentUser?.email || savedMemo.updatedByEmail,
-                photos: [...state.draftPhotos]
-              });
-            }
-          } else {
-            savedMemo = {
-              id: 'memo_' + Date.now(),
-              date, time, siteName, status, title, content,
-              updatedBy: state.currentUser?.name || '成員',
-              updatedByEmail: state.currentUser?.email || '',
-              photos: [...state.draftPhotos]
-            };
-            state.memos.unshift(savedMemo);
-          }
-          if (state.gasUrl && savedMemo) {
-            try { await callGas({ action: 'saveNote', note: savedMemo }); } catch (err) {}
-          }
-        }
-        saveAllLocal();
-        document.getElementById('modalMemo').classList.add('hidden');
-        renderAll();
-        toast('記事已儲存', 'success');
-      };
+      // 查詢過濾
+      document.getElementById('searchKeyword').oninput = renderSearchView;
+      document.getElementById('searchSite').onchange = renderSearchView;
+      document.getElementById('searchStatus').onchange = renderSearchView;
 
       // 帳號彈窗
-      document.getElementById('btnOpenAccount').onclick = openAccountModal;
       document.getElementById('btnCloseAccount').onclick = () => document.getElementById('modalAccount').classList.add('hidden');
       document.getElementById('roleTabOwner').onclick = () => setAccountRoleTab('owner');
       document.getElementById('roleTabMember').onclick = () => setAccountRoleTab('member');
-      document.querySelectorAll('.btn-toggle-pwd').forEach(btn => {
-        btn.onclick = () => {
-          const target = document.getElementById(btn.getAttribute('data-toggle-pwd'));
-          if (!target) return;
-          const isPwd = target.type === 'password';
-          target.type = isPwd ? 'text' : 'password';
-          btn.textContent = isPwd ? '🙈' : '👁️';
-        };
-      });
       document.getElementById('btnLogoutOwner').onclick = () => {
         localStorage.removeItem(KEY_OWNER_VERIFIED);
         state.currentUser = { name: '共用成員', email: '', role: 'member' };
         saveAllLocal();
         renderAll();
         openAccountModal();
-        toast('已登出主管理者模式', 'info');
+        toast('已登出主帳號，目前為共用成員模式', 'info');
       };
+
+      // 密碼顯示切換鈕
+      document.querySelectorAll('.btn-toggle-pwd').forEach(btn => {
+        btn.onclick = () => {
+          const input = document.getElementById(btn.getAttribute('data-toggle-pwd'));
+          if (!input) return;
+          const isPwd = input.type === 'password';
+          input.type = isPwd ? 'text' : 'password';
+          btn.textContent = isPwd ? '🙈' : '👁️';
+        };
+      });
+
       document.getElementById('btnResetLocalAuthCache').onclick = async () => {
-        if (!state.gasUrl) {
-          toast('目前尚未連線雲端，請先設定配對碼', 'info');
-          return;
-        }
-        await syncCloud(true);
-      };
-      document.getElementById('btnResetDemo').onclick = () => {
-        loadDemoData();
-        renderAll();
-        toast('已重新載入模擬範例資料', 'success');
+        const ok = await syncCloud(true);
+        if (!ok) toast('尚未連線雲端，若忘記主帳號密碼請在網址後方加上 #reset_owner', 'info');
       };
 
       document.getElementById('accountForm').onsubmit = async e => {
         e.preventDefault();
         const name = document.getElementById('inputAccountName').value.trim();
         const email = document.getElementById('inputAccountEmail').value.trim().toLowerCase();
-        if (!name || !email) return;
+        if (!name || !email) {
+          toast('請填寫姓名與信箱', 'error');
+          return;
+        }
 
         if (state.accountTabMode === 'owner') {
           if (!isOwner()) {
             const pwd = normalizePasswordInput(document.getElementById('inputOwnerPassword').value);
+            if (!pwd) {
+              toast('請輸入主管理者密碼', 'error');
+              return;
+            }
             if (simpleHash(pwd) !== state.ownerHash) {
-              if (state.ownerHash === simpleHash('1234')) {
-                toast('密碼錯誤！目前本機仍為預設密碼 1234，請先用 1234 登入後再修改密碼', 'error');
-              } else {
-                toast('主管理者密碼錯誤，請確認密碼或點下方「重新拉取雲端密碼」', 'error');
+              const isStillDefault = state.ownerHash === simpleHash('1234');
+              toast(
+                isStillDefault
+                  ? '密碼錯誤：目前本機仍為預設密碼 1234，請先輸入 1234 登入後再修改'
+                  : '主管理者密碼錯誤，請確認密碼或使用 #reset_owner 重設',
+                'error'
+              );
+              return;
+            }
+            localStorage.setItem(KEY_OWNER_VERIFIED, '1');
+          } else {
+            const newPwd = normalizePasswordInput(document.getElementById('inputNewOwnerPassword').value);
+            if (newPwd) {
+              if (newPwd.length < 4) {
+                toast('新密碼至少需 4 碼', 'error');
+                return;
               }
-              return;
+              state.ownerHash = simpleHash(newPwd);
+              await pushAuthToCloud();
+              toast('主管理者新密碼已加密同步至雲端', 'success');
             }
-          }
-          localStorage.setItem(KEY_OWNER_VERIFIED, '1');
-          const newPwd = normalizePasswordInput(document.getElementById('inputNewOwnerPassword').value);
-          if (newPwd) {
-            if (newPwd.length < 4) {
-              toast('新密碼至少需要 4 碼', 'error');
-              return;
-            }
-            state.ownerHash = simpleHash(newPwd);
-            await pushAuthToCloud();
           }
           state.ownerProfile = { name, email };
           state.currentUser = { name, email, role: 'owner' };
           saveAllLocal();
-          document.getElementById('modalAccount').classList.add('hidden');
           renderAll();
-          toast('已切換為主管理者模式', 'success');
-          return;
+          document.getElementById('modalAccount').classList.add('hidden');
+          toast(`已以主管理者「${name}」身分登入`, 'success');
+        } else {
+          const memberPwd = normalizePasswordInput(document.getElementById('inputMemberPassword').value);
+          if (memberPwd.length < 4) {
+            toast('請輸入至少 4 碼的個人專屬密碼', 'error');
+            return;
+          }
+          const existingHash = state.memberHashes[email];
+          const inputHash = simpleHash(memberPwd);
+          if (existingHash && existingHash !== inputHash) {
+            toast('個人密碼錯誤，若忘記請聯繫主管理者重設密碼', 'error');
+            return;
+          }
+          if (!existingHash) {
+            state.memberHashes[email] = inputHash;
+            await pushAuthToCloud();
+          }
+          localStorage.removeItem(KEY_OWNER_VERIFIED);
+          state.currentUser = { name, email, role: 'member' };
+          saveAllLocal();
+          renderAll();
+          document.getElementById('modalAccount').classList.add('hidden');
+          const assignedCount = getVisibleSites().length;
+          toast(`歡迎 ${name}，已登入（可檢視 ${assignedCount} 個工地）`, 'success');
         }
+      };
 
-        // 共用成員登入（含個人密碼驗證）
-        const memberPwd = normalizePasswordInput(document.getElementById('inputMemberPassword').value);
-        if (memberPwd.length < 4) {
-          toast('請輸入至少 4 碼的成員個人密碼', 'error');
-          return;
-        }
-        const hash = simpleHash(memberPwd);
-        if (state.memberHashes[email] && state.memberHashes[email] !== hash) {
-          toast('成員個人密碼錯誤，若忘記請洽主管理者重設', 'error');
-          return;
-        }
-        state.memberHashes[email] = hash;
-        localStorage.removeItem(KEY_OWNER_VERIFIED);
-        state.currentUser = { name, email, role: 'member' };
-        saveAllLocal();
-        await pushAuthToCloud();
-        document.getElementById('modalAccount').classList.add('hidden');
+      document.getElementById('btnResetDemo').onclick = () => {
+        loadDemoData();
         renderAll();
-        toast(`已登入為 ${name}`, 'success');
+        document.getElementById('modalAccount').classList.add('hidden');
+        toast('已重新載入預設模擬範例資料', 'success');
       };
 
       // 管理工地彈窗
-      document.getElementById('btnManageSites').onclick = openSitesModal;
       document.getElementById('btnCloseSites').onclick = () => document.getElementById('modalSites').classList.add('hidden');
       document.getElementById('btnCancelSites').onclick = () => document.getElementById('modalSites').classList.add('hidden');
       document.getElementById('btnAddSite').onclick = () => {
-        const name = document.getElementById('newSiteName').value.trim();
-        const color = document.getElementById('newSiteColor').value;
-        const members = document.getElementById('newSiteMembers').value.split(',').map(x => x.trim().toLowerCase()).filter(Boolean);
-        if (!name) return;
-        state.draftSites.push({ id: 'site_' + Date.now(), name, color, members });
-        document.getElementById('newSiteName').value = '';
-        document.getElementById('newSiteMembers').value = '';
-        renderSiteManageList();
+        const nameEl = document.getElementById('newSiteName');
+        const colorEl = document.getElementById('newSiteColor');
+        const memEl = document.getElementById('newSiteMembers');
+        const name = nameEl.value.trim();
+        if (!name) { toast('請輸入工地案名', 'error'); return; }
+        const members = memEl.value.split(/[,，\s]+/).map(v => v.trim().toLowerCase()).filter(Boolean);
+        state.draftSites.push({
+          id: 'site_' + Date.now(),
+          name,
+          color: colorEl.value || '#0d9488',
+          members: Array.from(new Set(members))
+        });
+        nameEl.value = '';
+        memEl.value = '';
+        renderDraftSitesList();
       };
       document.getElementById('btnSaveSites').onclick = async () => {
-        state.sites = state.draftSites.filter(s => s.name.trim());
+        state.sites = state.draftSites.filter(s => s.name);
         saveAllLocal();
+        renderAll();
+        document.getElementById('modalSites').classList.add('hidden');
         if (state.gasUrl) {
           try { await callGas({ action: 'saveSites', sites: state.sites }); } catch (e) {}
         }
-        document.getElementById('modalSites').classList.add('hidden');
-        renderAll();
-        toast('工地案名與指派名單已儲存', 'success');
+        toast('已儲存工地案名與指派名單', 'success');
       };
 
-      // 雲端設定彈窗
-      document.getElementById('btnOpenCloud').onclick = () => {
-        document.getElementById('inputGasUrl').value = state.gasUrl;
-        document.getElementById('inputGasToken').value = state.gasToken;
-        document.getElementById('inputFolderId').value = state.driveFolderId;
-        document.getElementById('gasCodePreview').textContent = generateGasCode(state.gasToken);
-        document.getElementById('modalCloud').classList.remove('hidden');
-      };
+      // 雲端共用設定彈窗
       document.getElementById('btnCloseCloud').onclick = () => document.getElementById('modalCloud').classList.add('hidden');
-      document.getElementById('inputGasToken').oninput = e => {
-        document.getElementById('gasCodePreview').textContent = generateGasCode(e.target.value);
-      };
       document.getElementById('btnSaveCloud').onclick = async () => {
         state.gasUrl = document.getElementById('inputGasUrl').value.trim();
         state.gasToken = document.getElementById('inputGasToken').value.trim();
@@ -1905,73 +1957,161 @@ function out(obj) {
         localStorage.setItem(KEY_GAS_URL, state.gasUrl);
         localStorage.setItem(KEY_GAS_TOKEN, state.gasToken);
         localStorage.setItem(KEY_FOLDER_ID, state.driveFolderId);
-        document.getElementById('modalCloud').classList.add('hidden');
+        document.getElementById('gasCodePreview').textContent = generateGasCode(state.gasToken || '889922');
         await syncCloud(true);
       };
       document.getElementById('btnCopyPairLink').onclick = () => {
-        const url = document.getElementById('inputGasUrl').value.trim() || state.gasUrl;
-        const token = document.getElementById('inputGasToken').value.trim() || state.gasToken;
-        const folder = document.getElementById('inputFolderId').value.trim() || state.driveFolderId;
-        if (!url) {
-          toast('請先填入 Apps Script 網址', 'error');
-          return;
-        }
-        const payload = btoa(unescape(encodeURIComponent(JSON.stringify({ u: url, t: token, f: folder }))));
+        if (!state.gasUrl) { toast('請先填入 Apps Script 網址', 'error'); return; }
+        const payload = btoa(unescape(encodeURIComponent(JSON.stringify({
+          u: state.gasUrl,
+          t: state.gasToken,
+          f: state.driveFolderId
+        }))));
         const link = `${location.origin}${location.pathname}#sync_config=${payload}`;
         copyTextToClipboard(link);
-        toast('已複製共用配對連結', 'success');
+        toast('已複製共用配對連結，可直接貼給同事或手機捷徑', 'success');
+      };
+      document.getElementById('btnCopyGasCode').onclick = () => {
+        const token = document.getElementById('inputGasToken').value.trim() || state.gasToken || '889922';
+        copyTextToClipboard(generateGasCode(token));
+        toast('已複製 Apps Script 後端程式碼', 'success');
       };
       document.getElementById('btnApplyQuickPairCode').onclick = async () => {
         const raw = document.getElementById('inputQuickPairCode').value.trim();
-        if (!raw) {
-          toast('請先貼上配對碼或配對連結', 'error');
-          return;
-        }
         if (!applyPairConfigFromString(raw)) {
-          toast('配對碼格式不正確，請確認是否完整複製', 'error');
+          toast('無法解析配對碼，請確認是否完整複製', 'error');
           return;
         }
         document.getElementById('inputGasUrl').value = state.gasUrl;
         document.getElementById('inputGasToken').value = state.gasToken;
         document.getElementById('inputFolderId').value = state.driveFolderId;
-        document.getElementById('modalCloud').classList.add('hidden');
+        document.getElementById('memberCloudHint').classList.add('hidden');
         await syncCloud(true);
       };
-      document.getElementById('btnCopyGasCode').onclick = () => {
-        const code = generateGasCode(document.getElementById('inputGasToken').value.trim() || state.gasToken);
-        copyTextToClipboard(code);
-        toast('已複製 Apps Script 程式碼', 'success');
+
+      // 記事新增 / 編輯彈窗
+      document.getElementById('btnCloseMemo').onclick = () => document.getElementById('modalMemo').classList.add('hidden');
+      document.getElementById('btnCancelMemo').onclick = () => document.getElementById('modalMemo').classList.add('hidden');
+      document.getElementById('inputMemoPhotos').onchange = async e => {
+        const files = Array.from(e.target.files || []);
+        for (const f of files) {
+          try {
+            const dataUrl = await compressImageFile(f);
+            state.draftPhotos.push(dataUrl);
+          } catch (err) {}
+        }
+        renderDraftPhotos();
+      };
+      document.getElementById('memoForm').onsubmit = async e => {
+        e.preventDefault();
+        const date = document.getElementById('inputMemoDate').value;
+        const time = document.getElementById('inputMemoTime').value;
+        const title = document.getElementById('inputMemoTitle').value.trim();
+        const content = document.getElementById('inputMemoContent').value.trim();
+        const status = document.getElementById('inputMemoStatus').value;
+        const siteName = document.getElementById('inputMemoSite').value;
+        if (!title) return;
+
+        if (state.editingIsPersonal) {
+          const key = getPersonalKey();
+          if (!state.personalMemos[key]) state.personalMemos[key] = [];
+          if (state.editingMemoId) {
+            const idx = state.personalMemos[key].findIndex(m => m.id === state.editingMemoId);
+            if (idx >= 0) {
+              state.personalMemos[key][idx] = { ...state.personalMemos[key][idx], date, time, title, content, status, photos: [...state.draftPhotos] };
+            }
+          } else {
+            state.personalMemos[key].push({
+              id: 'pm_' + Date.now(),
+              date, time, title, content, status,
+              photos: [...state.draftPhotos]
+            });
+          }
+          saveAllLocal();
+          renderPersonalMemos();
+          document.getElementById('modalMemo').classList.add('hidden');
+          toast('已儲存個人記事', 'success');
+        } else {
+          let targetNote = null;
+          if (state.editingMemoId) {
+            const idx = state.memos.findIndex(m => m.id === state.editingMemoId);
+            if (idx >= 0) {
+              targetNote = {
+                ...state.memos[idx],
+                date, time, siteName, title, content, status,
+                updatedBy: state.currentUser.name || '成員',
+                updatedByEmail: state.currentUser.email || '',
+                photos: [...state.draftPhotos]
+              };
+              state.memos[idx] = targetNote;
+            }
+          } else {
+            targetNote = {
+              id: 'memo_' + Date.now() + '_' + Math.random().toString(36).slice(2, 6),
+              date, time, siteName, title, content, status,
+              updatedBy: state.currentUser.name || '成員',
+              updatedByEmail: state.currentUser.email || '',
+              photos: [...state.draftPhotos]
+            };
+            state.memos.push(targetNote);
+          }
+          state.selectedDate = date;
+          saveAllLocal();
+          renderAll();
+          document.getElementById('modalMemo').classList.add('hidden');
+          if (state.gasUrl && targetNote) {
+            try { await callGas({ action: 'saveNote', note: targetNote }); } catch (err) {}
+          }
+          toast('已儲存工地記事', 'success');
+        }
       };
 
-      // 綜合查詢與燈箱
-      document.getElementById('searchKeyword').oninput = renderSearchView;
-      document.getElementById('searchSite').onchange = renderSearchView;
-      document.getElementById('searchStatus').onchange = renderSearchView;
+      // 照片大圖預覽
       document.getElementById('btnCloseLightbox').onclick = () => document.getElementById('modalLightbox').classList.add('hidden');
       document.getElementById('modalLightbox').onclick = e => {
         if (e.target.id === 'modalLightbox') document.getElementById('modalLightbox').classList.add('hidden');
       };
 
-      // 切回視窗自動同步
+      // 切回分頁自動拉取最新雲端資料
       document.addEventListener('visibilitychange', () => {
-        if (document.visibilityState === 'visible' && state.gasUrl) {
+        if (!document.hidden && state.gasUrl) {
           syncCloud(false);
         }
       });
     }
 
-    // ==================== 初始化 ====================
+    // ==================== 初始化與密碼重設 ====================
+    async function handleOwnerResetHash() {
+      if (location.hash !== '#reset_owner') return false;
+      state.ownerHash = simpleHash('1234');
+      localStorage.setItem(KEY_OWNER_HASH, state.ownerHash);
+      localStorage.removeItem(KEY_OWNER_VERIFIED);
+      state.currentUser = { name: state.ownerProfile.name || '主帳號（管理者）', email: state.ownerProfile.email || 'owner@gmail.com', role: 'member' };
+      try { history.replaceState(null, '', location.pathname + location.search); } catch (e) {}
+      if (state.gasUrl) {
+        await pushAuthToCloud();
+      }
+      renderAll();
+      openAccountModal();
+      setAccountRoleTab('owner');
+      const pwdInput = document.getElementById('inputOwnerPassword');
+      if (pwdInput) {
+        pwdInput.value = '1234';
+        pwdInput.focus();
+      }
+      toast('主管理者密碼已重設為 1234，請直接按登入後再修改新密碼', 'success');
+      return true;
+    }
+
+    window.addEventListener('hashchange', () => {
+      handleOwnerResetHash();
+    });
+
     window.addEventListener('DOMContentLoaded', async () => {
       applyAppIcons();
       loadAllLocal();
-      let didResetOwner = false;
-      if (location.hash === '#reset_owner') {
-        state.ownerHash = simpleHash('1234');
-        localStorage.setItem(KEY_OWNER_HASH, state.ownerHash);
-        localStorage.removeItem(KEY_OWNER_VERIFIED);
-        didResetOwner = true;
-        try { history.replaceState(null, '', location.pathname + location.search); } catch (e) {}
-      } else if (location.hash.includes('#sync_config=')) {
+      const isResetRequest = location.hash === '#reset_owner';
+      if (!isResetRequest && location.hash.includes('#sync_config=')) {
         if (applyPairConfigFromString(location.hash)) {
           if (localStorage.getItem(KEY_OWNER_VERIFIED) !== '1') {
             state.currentUser = { name: '共用成員', email: '', role: 'member' };
@@ -1982,13 +2122,8 @@ function out(obj) {
       }
       bindEvents();
       renderAll();
-      if (didResetOwner) {
-        if (state.gasUrl) {
-          await pushAuthToCloud();
-        }
-        openAccountModal();
-        setAccountRoleTab('owner');
-        toast('主管理者密碼已重設為 1234，請立即登入並修改新密碼', 'success');
+      if (isResetRequest) {
+        await handleOwnerResetHash();
       } else if (state.gasUrl) {
         await syncCloud(false);
       }
