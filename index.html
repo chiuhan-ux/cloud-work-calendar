@@ -11,7 +11,7 @@
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
   <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&display=swap" rel="stylesheet" />
   <link id="faviconLink" rel="icon" type="image/png" href="" />
-  <link id="appleTouchIcon" rel="apple-touch-icon" sizes="180x180" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 180 180'%3E%3Cdefs%3E%3ClinearGradient id='bg' x1='0' y1='0' x2='1' y2='1'%3E%3Cstop offset='0%25' stop-color='%23fde047'/%3E%3Cstop offset='100%25' stop-color='%23f59e0b'/%3E%3C/linearGradient%3E%3C/defs%3E%3Crect width='180' height='180' rx='38' fill='url(%23bg)'/%3E%3Crect x='22' y='26' width='96' height='86' rx='14' fill='%23ffffff'/%3E%3Cpath d='M22 40a14 14 0 0 1 14-14h68a14 14 0 0 1 14 14v10H22z' fill='%23ef4444'/%3E%3Ctext x='70' y='92' text-anchor='middle' font-family='Inter,Arial,sans-serif' font-size='34' font-weight='700' fill='%230f172a'%3E17%3C/text%3E%3Cg transform='translate(92,108) rotate(-19.5)'%3E%3Crect x='-48' y='-24' width='88' height='46' rx='22' fill='%23e2e8f0' stroke='%2364748b' stroke-width='3'/%3E%3Cline x1='-28' y1='-22' x2='-18' y2='20' stroke='%2364748b' stroke-width='3'/%3E%3Cline x1='-12' y1='-22' x2='-2' y2='20' stroke='%2364748b' stroke-width='3'/%3E%3Cline x1='4' y1='-22' x2='14' y2='20' stroke='%2364748b' stroke-width='3'/%3E%3Cline x1='20' y1='-22' x2='30' y2='20' stroke='%2364748b' stroke-width='3'/%3E%3C/g%3E%3Crect x='108' y='104' width='44' height='32' rx='8' fill='%23f97316'/%3E%3Crect x='128' y='110' width='18' height='13' fill='%23bae6fd'/%3E%3Crect x='46' y='132' width='108' height='10' fill='%231e293b'/%3E%3Ccircle cx='64' cy='143' r='14' fill='%230f172a'/%3E%3Ccircle cx='64' cy='143' r='6' fill='%23cbd5e1'/%3E%3Ccircle cx='102' cy='143' r='14' fill='%230f172a'/%3E%3Ccircle cx='102' cy='143' r='6' fill='%23cbd5e1'/%3E%3Ccircle cx='138' cy='143' r='14' fill='%230f172a'/%3E%3Ccircle cx='138' cy='143' r='6' fill='%23cbd5e1'/%3E%3C/svg%3E" />
+  <link id="appleTouchIcon" rel="apple-touch-icon" sizes="180x180" href="apple-touch-icon.png?v=5" />
   <style>
     body {
       font-family: 'Inter', -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, sans-serif;
@@ -339,7 +339,9 @@
           <button id="btnSaveCloud" type="button" class="px-4 py-2 rounded-xl text-sm font-semibold bg-indigo-600 text-white hover:bg-indigo-700">儲存並連線</button>
           <button id="btnCopyPairLink" type="button" class="px-4 py-2 rounded-xl text-sm font-semibold bg-amber-500 text-white hover:bg-amber-600">📲 複製共用配對連結</button>
           <button id="btnCopyGasCode" type="button" class="px-4 py-2 rounded-xl text-sm font-semibold bg-slate-800 text-white hover:bg-slate-900">📋 複製 Apps Script 程式碼</button>
+          <button id="btnDownloadAppIcon" type="button" class="px-4 py-2 rounded-xl text-sm font-semibold bg-amber-100 text-amber-900 hover:bg-amber-200 border border-amber-300">📥 下載 iPhone 桌面圖示 (apple-touch-icon.png)</button>
         </div>
+        <p class="text-[11px] text-slate-500">提示：iPhone「加入主畫面」必須讀取實體 PNG 檔，請點上方按鈕下載 <code class="px-1 py-0.5 rounded bg-slate-100">apple-touch-icon.png</code> 並上傳至 GitHub 與 <code class="px-1 py-0.5 rounded bg-slate-100">index.html</code> 同一個資料夾，重新加入主畫面即可顯示混凝土車圖示。</p>
 
         <div class="p-3.5 rounded-xl bg-slate-50 border border-slate-200 space-y-2">
           <label class="block text-xs font-semibold text-slate-700">📱 iPhone 桌面捷徑快速配對碼（若捷徑顯示「尚未連線主帳號雲端」）</label>
@@ -413,8 +415,11 @@
   <!-- 彈窗 5：照片大圖預覽 -->
   <div id="modalLightbox" class="hidden fixed inset-0 z-[70] modal-backdrop flex items-center justify-center p-4">
     <div class="relative max-w-4xl w-full flex flex-col items-center">
-      <button id="btnCloseLightbox" type="button" class="mb-2 self-end px-3 py-1.5 rounded-xl bg-white/90 text-slate-900 text-xs font-bold shadow">✕ 關閉</button>
-      <img id="lightboxImg" alt="現場照片預覽" class="max-h-[82vh] max-w-full rounded-2xl shadow-2xl bg-black" />
+      <div class="mb-2 self-end flex items-center gap-2">
+        <a id="btnLightboxOpenOriginal" href="#" target="_blank" rel="noopener" class="hidden px-3 py-1.5 rounded-xl bg-indigo-600 text-white text-xs font-bold shadow hover:bg-indigo-700">🔗 開啟原圖</a>
+        <button id="btnCloseLightbox" type="button" class="px-3 py-1.5 rounded-xl bg-white/90 text-slate-900 text-xs font-bold shadow">✕ 關閉</button>
+      </div>
+      <img id="lightboxImg" referrerpolicy="no-referrer" alt="現場照片預覽" class="max-h-[82vh] max-w-full rounded-2xl shadow-2xl bg-black" />
     </div>
   </div>
 
@@ -554,19 +559,81 @@
       return '';
     }
 
+    function extractDriveFileId(url) {
+      const s = String(url || '').trim();
+      if (!s) return '';
+      let m = s.match(/\/file\/d\/([a-zA-Z0-9_-]{10,})/);
+      if (m) return m[1];
+      m = s.match(/[?&]id=([a-zA-Z0-9_-]{10,})/);
+      if (m) return m[1];
+      m = s.match(/googleusercontent\.com\/d\/([a-zA-Z0-9_-]{10,})/);
+      if (m) return m[1];
+      return '';
+    }
+
+    // 相容字串網址、Base64、物件格式與新版 Google Drive 縮圖連結
+    function resolvePhotoInfo(photo) {
+      let rawUrl = '';
+      let fileId = '';
+      if (photo && typeof photo === 'object') {
+        rawUrl = String(photo.thumbnailUrl || photo.thumbUrl || photo.url || photo.src || photo.dataUrl || photo.webContentLink || photo.link || '').trim();
+        fileId = String(photo.fileId || photo.driveId || photo.id || '').trim();
+        if (!fileId && rawUrl) fileId = extractDriveFileId(rawUrl);
+      } else {
+        rawUrl = String(photo || '').trim();
+        fileId = extractDriveFileId(rawUrl);
+      }
+
+      if (fileId && !rawUrl.startsWith('data:')) {
+        return {
+          src: `https://drive.google.com/thumbnail?id=${encodeURIComponent(fileId)}&sz=w1200`,
+          fallback1: `https://lh3.googleusercontent.com/d/${encodeURIComponent(fileId)}=w1200`,
+          fallback2: `https://drive.google.com/uc?export=view&id=${encodeURIComponent(fileId)}`,
+          originalUrl: `https://drive.google.com/file/d/${encodeURIComponent(fileId)}/view`
+        };
+      }
+
+      return {
+        src: rawUrl,
+        fallback1: '',
+        fallback2: '',
+        originalUrl: rawUrl.startsWith('http') ? rawUrl : ''
+      };
+    }
+
+    function handlePhotoImgError(img) {
+      if (!img) return;
+      const step = Number(img.dataset.errStep || '0');
+      const fb1 = img.dataset.fb1 || '';
+      const fb2 = img.dataset.fb2 || '';
+      if (step === 0 && fb1) {
+        img.dataset.errStep = '1';
+        img.src = fb1;
+        return;
+      }
+      if (step <= 1 && fb2) {
+        img.dataset.errStep = '2';
+        img.src = fb2;
+        return;
+      }
+      img.onerror = null;
+      img.src = 'https://placehold.co/400x300/f1f5f9/64748b?text=%E7%85%A7%E7%89%87%E7%84%A1%E6%B3%95%E8%BC%89%E5%85%A5';
+    }
+
     function copyTextToClipboard(text) {
       try {
         const ta = document.createElement('textarea');
-        ta.value = text;
+        ta.value = String(text || '');
+        ta.setAttribute('readonly', '');
         ta.style.position = 'fixed';
-        ta.style.left = '-9999px';
+        ta.style.top = '-9999px';
         document.body.appendChild(ta);
         ta.select();
+        ta.setSelectionRange(0, ta.value.length);
         document.execCommand('copy');
         document.body.removeChild(ta);
-        return true;
       } catch (e) {
-        return false;
+        console.error('複製失敗:', e);
       }
     }
 
@@ -713,12 +780,17 @@
         const pngUrl = buildConcreteMixerIconDataUrl();
         const headerIcon = document.getElementById('headerAppIcon');
         const favicon = document.getElementById('faviconLink');
+        const appleIcon = document.getElementById('appleTouchIcon');
         if (headerIcon) headerIcon.src = pngUrl;
         if (favicon) favicon.href = pngUrl;
+        // 優先保留 GitHub 根目錄的實體 apple-touch-icon.png；若尚未上傳則以 PNG Data URL 備援
+        if (appleIcon) {
+          const probe = new Image();
+          probe.onerror = () => { appleIcon.href = pngUrl; };
+          probe.src = 'apple-touch-icon.png?v=5';
+        }
       } catch (e) {
-        const svgFallback = document.getElementById('appleTouchIcon')?.getAttribute('href') || '';
-        const headerIcon = document.getElementById('headerAppIcon');
-        if (headerIcon && svgFallback) headerIcon.src = svgFallback;
+        console.error('圖示初始化失敗:', e);
       }
     }
 
@@ -1285,9 +1357,10 @@ function out(obj) {
     function renderMemoCard(item, isPersonal = false) {
       const siteColor = isPersonal ? '#64748b' : getSiteColor(item.siteName);
       const photosHtml = (item.photos && item.photos.length)
-        ? `<div class="grid grid-cols-2 sm:grid-cols-4 gap-2 pt-2">${item.photos.map((src, idx) =>
-            `<img src="${escapeHtml(src)}" data-lightbox-src="${escapeHtml(src)}" alt="現場照片 ${idx + 1}" class="w-full h-24 sm:h-28 object-cover rounded-xl border border-slate-200 cursor-pointer hover:opacity-90" />`
-          ).join('')}</div>`
+        ? `<div class="grid grid-cols-2 sm:grid-cols-4 gap-2 pt-2">${item.photos.map((photo, idx) => {
+            const info = resolvePhotoInfo(photo);
+            return `<img src="${escapeHtml(info.src)}" data-fb1="${escapeHtml(info.fallback1)}" data-fb2="${escapeHtml(info.fallback2)}" data-original-url="${escapeHtml(info.originalUrl)}" data-lightbox-src="${escapeHtml(info.src)}" referrerpolicy="no-referrer" onerror="handlePhotoImgError(this)" alt="現場照片 ${idx + 1}" class="w-full h-24 sm:h-28 object-cover rounded-xl border border-slate-200 cursor-pointer hover:opacity-90 bg-slate-100" />`;
+          }).join('')}</div>`
         : '';
 
       return `<div class="p-4 rounded-2xl border border-slate-200 bg-white hover:border-indigo-200 transition space-y-2">
@@ -1315,7 +1388,18 @@ function out(obj) {
       if (!container) return;
       container.querySelectorAll('[data-lightbox-src]').forEach(img => {
         img.onclick = () => {
-          document.getElementById('lightboxImg').src = img.getAttribute('data-lightbox-src');
+          const lbImg = document.getElementById('lightboxImg');
+          const lbOpen = document.getElementById('btnLightboxOpenOriginal');
+          lbImg.dataset.errStep = '0';
+          lbImg.dataset.fb1 = img.dataset.fb1 || '';
+          lbImg.dataset.fb2 = img.dataset.fb2 || '';
+          lbImg.onerror = () => handlePhotoImgError(lbImg);
+          lbImg.src = img.currentSrc || img.getAttribute('data-lightbox-src');
+          const origUrl = img.dataset.originalUrl || '';
+          if (lbOpen) {
+            lbOpen.href = origUrl || '#';
+            lbOpen.classList.toggle('hidden', !origUrl);
+          }
           document.getElementById('modalLightbox').classList.remove('hidden');
         };
       });
@@ -1610,12 +1694,15 @@ function out(obj) {
     function renderDraftPhotos() {
       const box = document.getElementById('memoPhotoPreview');
       if (!box) return;
-      box.innerHTML = state.draftPhotos.map((src, idx) => `
+      box.innerHTML = state.draftPhotos.map((photo, idx) => {
+        const info = resolvePhotoInfo(photo);
+        return `
         <div class="relative group">
-          <img src="${escapeHtml(src)}" class="w-full h-20 object-cover rounded-xl border border-slate-200" />
+          <img src="${escapeHtml(info.src)}" data-fb1="${escapeHtml(info.fallback1)}" data-fb2="${escapeHtml(info.fallback2)}" referrerpolicy="no-referrer" onerror="handlePhotoImgError(this)" class="w-full h-20 object-cover rounded-xl border border-slate-200 bg-slate-100" />
           <button type="button" data-rm-photo="${idx}" class="absolute top-1 right-1 w-5 h-5 rounded-full bg-rose-600 text-white text-[10px] font-bold">✕</button>
         </div>
-      `).join('');
+      `;
+      }).join('');
       box.querySelectorAll('[data-rm-photo]').forEach(btn => {
         btn.onclick = () => {
           state.draftPhotos.splice(Number(btn.getAttribute('data-rm-photo')), 1);
@@ -1630,7 +1717,7 @@ function out(obj) {
         reader.onload = ev => {
           const img = new Image();
           img.onload = () => {
-            const maxDim = 900;
+            const maxDim = 720;
             let w = img.width;
             let h = img.height;
             if (w > maxDim || h > maxDim) {
@@ -1641,7 +1728,7 @@ function out(obj) {
             c.width = w;
             c.height = h;
             c.getContext('2d').drawImage(img, 0, 0, w, h);
-            resolve(c.toDataURL('image/jpeg', 0.72));
+            resolve(c.toDataURL('image/jpeg', 0.62));
           };
           img.onerror = reject;
           img.src = ev.target.result;
@@ -1975,6 +2062,20 @@ function out(obj) {
         const token = document.getElementById('inputGasToken').value.trim() || state.gasToken || '889922';
         copyTextToClipboard(generateGasCode(token));
         toast('已複製 Apps Script 後端程式碼', 'success');
+      };
+      document.getElementById('btnDownloadAppIcon').onclick = () => {
+        try {
+          const pngUrl = buildConcreteMixerIconDataUrl();
+          const a = document.createElement('a');
+          a.href = pngUrl;
+          a.download = 'apple-touch-icon.png';
+          document.body.appendChild(a);
+          a.click();
+          document.body.removeChild(a);
+          toast('已下載 apple-touch-icon.png，請與 index.html 一起上傳至 GitHub', 'success');
+        } catch (e) {
+          toast('下載圖示失敗', 'error');
+        }
       };
       document.getElementById('btnApplyQuickPairCode').onclick = async () => {
         const raw = document.getElementById('inputQuickPairCode').value.trim();
