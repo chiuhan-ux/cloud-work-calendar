@@ -568,32 +568,68 @@
       if (m) return m[1];
       m = s.match(/googleusercontent\.com\/d\/([a-zA-Z0-9_-]{10,})/);
       if (m) return m[1];
+      // 若直接儲存純 Google Drive 檔案 ID（20~60 碼英數底線連字號）
+      if (/^[a-zA-Z0-9_-]{20,60}$/.test(s) && !s.startsWith('data') && !s.startsWith('http')) {
+        return s;
+      }
       return '';
     }
 
-    // 相容字串網址、Base64、物件格式與新版 Google Drive 縮圖連結
+    // 相容字串網址、純 Drive ID、Base64（含缺前綴）、雙層 JSON 與物件格式
     function resolvePhotoInfo(photo) {
+      let item = photo;
+      if (typeof item === 'string') {
+        const trimmed = item.trim();
+        if ((trimmed.startsWith('{') && trimmed.endsWith('}')) || (trimmed.startsWith('"') && trimmed.endsWith('"'))) {
+          try { item = JSON.parse(trimmed); } catch (e) {}
+        }
+      }
+
       let rawUrl = '';
       let fileId = '';
-      if (photo && typeof photo === 'object') {
+      let diag = '';
+
+      if (item && typeof item === 'object') {
         rawUrl = String(
-          photo.thumbnailUrl || photo.thumbUrl || photo.thumbnail || photo.url || photo.driveUrl ||
-          photo.viewUrl || photo.fileUrl || photo.downloadUrl || photo.src || photo.dataUrl ||
-          photo.data || photo.base64 || photo.image || photo.webContentLink || photo.link || ''
+          item.thumbnailUrl || item.thumbUrl || item.thumbnail || item.url || item.driveUrl ||
+          item.viewUrl || item.fileUrl || item.downloadUrl || item.src || item.dataUrl ||
+          item.data || item.base64 || item.image || item.img || item.href || item.content ||
+          item.webContentLink || item.link || ''
         ).trim();
-        fileId = String(photo.fileId || photo.driveId || photo.id || '').trim();
+        fileId = String(item.fileId || item.driveFileId || item.driveId || item.file_id || item.id || '').trim();
         if (!rawUrl) {
-          for (const val of Object.values(photo)) {
-            if (typeof val === 'string' && (val.startsWith('data:image/') || /^https?:\/\//i.test(val))) {
+          for (const val of Object.values(item)) {
+            if (typeof val === 'string' && (val.startsWith('data:image/') || /^(https?:)?\/\//i.test(val) || /^(\/9j\/|iVBOR|UklGR)/.test(val))) {
               rawUrl = val.trim();
               break;
             }
           }
         }
         if (!fileId && rawUrl) fileId = extractDriveFileId(rawUrl);
+        if (!fileId) {
+          for (const val of Object.values(item)) {
+            if (typeof val === 'string') {
+              const maybeId = extractDriveFileId(val);
+              if (maybeId) { fileId = maybeId; break; }
+            }
+          }
+        }
+        diag = `物件(${Object.keys(item).slice(0, 4).join(',') || '空'})`;
       } else {
-        rawUrl = String(photo || '').trim();
+        rawUrl = String(item || '').trim();
         fileId = extractDriveFileId(rawUrl);
+        diag = rawUrl ? `${rawUrl.slice(0, 18)}…(${rawUrl.length}字)` : '空值';
+      }
+
+      if (rawUrl.startsWith('//')) {
+        rawUrl = 'https:' + rawUrl;
+      }
+
+      // 若為缺少 data:image/... 前綴的純 Base64 圖片資料，自動補上
+      if (!fileId && rawUrl && !rawUrl.startsWith('data:') && !/^https?:\/\//i.test(rawUrl)) {
+        if (rawUrl.startsWith('/9j/')) rawUrl = 'data:image/jpeg;base64,' + rawUrl;
+        else if (rawUrl.startsWith('iVBOR')) rawUrl = 'data:image/png;base64,' + rawUrl;
+        else if (rawUrl.startsWith('UklGR')) rawUrl = 'data:image/webp;base64,' + rawUrl;
       }
 
       if (fileId && !rawUrl.startsWith('data:')) {
@@ -601,7 +637,8 @@
           src: `https://drive.google.com/thumbnail?id=${encodeURIComponent(fileId)}&sz=w1200`,
           fallback1: `https://lh3.googleusercontent.com/d/${encodeURIComponent(fileId)}=w1200`,
           fallback2: `https://drive.google.com/uc?export=view&id=${encodeURIComponent(fileId)}`,
-          originalUrl: `https://drive.google.com/file/d/${encodeURIComponent(fileId)}/view`
+          originalUrl: `https://drive.google.com/file/d/${encodeURIComponent(fileId)}/view`,
+          diag: `DriveID:${fileId.slice(0, 10)}…`
         };
       }
 
@@ -609,7 +646,8 @@
         src: rawUrl,
         fallback1: '',
         fallback2: '',
-        originalUrl: rawUrl.startsWith('http') ? rawUrl : ''
+        originalUrl: /^https?:\/\//i.test(rawUrl) ? rawUrl : '',
+        diag
       };
     }
 
@@ -641,6 +679,7 @@
 
       // 卡片縮圖改為清晰中文提示與雲端原圖連結
       const origUrl = img.dataset.originalUrl || '';
+      const diag = img.dataset.diag || '';
       const box = document.createElement('div');
       box.className = 'w-full h-24 sm:h-28 rounded-xl border border-dashed border-slate-300 bg-slate-50 flex flex-col items-center justify-center p-2 text-center gap-1';
 
@@ -665,8 +704,14 @@
       } else {
         const hint = document.createElement('div');
         hint.className = 'text-[10px] text-slate-400 leading-tight';
-        hint.textContent = '雲端照片連結缺失或檔案不完整，建議重新上傳';
+        hint.textContent = '舊版照片資料不完整，建議點右上角「✎ 編輯」重新上傳';
         box.appendChild(hint);
+        if (diag) {
+          const diagEl = document.createElement('div');
+          diagEl.className = 'text-[9px] text-slate-400/80 font-mono truncate max-w-full';
+          diagEl.textContent = `格式：${diag}`;
+          box.appendChild(diagEl);
+        }
       }
 
       if (img.parentNode) {
@@ -1413,7 +1458,7 @@ function out(obj) {
       const photosHtml = (item.photos && item.photos.length)
         ? `<div class="grid grid-cols-2 sm:grid-cols-4 gap-2 pt-2">${item.photos.map((photo, idx) => {
             const info = resolvePhotoInfo(photo);
-            return `<img src="${escapeHtml(info.src)}" data-fb1="${escapeHtml(info.fallback1)}" data-fb2="${escapeHtml(info.fallback2)}" data-original-url="${escapeHtml(info.originalUrl)}" data-lightbox-src="${escapeHtml(info.src)}" referrerpolicy="no-referrer" onerror="handlePhotoImgError(this)" alt="現場照片 ${idx + 1}" class="w-full h-24 sm:h-28 object-cover rounded-xl border border-slate-200 cursor-pointer hover:opacity-90 bg-slate-100" />`;
+            return `<img src="${escapeHtml(info.src)}" data-fb1="${escapeHtml(info.fallback1)}" data-fb2="${escapeHtml(info.fallback2)}" data-original-url="${escapeHtml(info.originalUrl)}" data-diag="${escapeHtml(info.diag)}" data-lightbox-src="${escapeHtml(info.src)}" referrerpolicy="no-referrer" onerror="handlePhotoImgError(this)" alt="現場照片 ${idx + 1}" class="w-full h-24 sm:h-28 object-cover rounded-xl border border-slate-200 cursor-pointer hover:opacity-90 bg-slate-100" />`;
           }).join('')}</div>`
         : '';
 
@@ -1752,7 +1797,7 @@ function out(obj) {
         const info = resolvePhotoInfo(photo);
         return `
         <div class="relative group">
-          <img src="${escapeHtml(info.src)}" data-fb1="${escapeHtml(info.fallback1)}" data-fb2="${escapeHtml(info.fallback2)}" referrerpolicy="no-referrer" onerror="handlePhotoImgError(this)" class="w-full h-20 object-cover rounded-xl border border-slate-200 bg-slate-100" />
+          <img src="${escapeHtml(info.src)}" data-fb1="${escapeHtml(info.fallback1)}" data-fb2="${escapeHtml(info.fallback2)}" data-original-url="${escapeHtml(info.originalUrl)}" data-diag="${escapeHtml(info.diag)}" referrerpolicy="no-referrer" onerror="handlePhotoImgError(this)" class="w-full h-20 object-cover rounded-xl border border-slate-200 bg-slate-100" />
           <button type="button" data-rm-photo="${idx}" class="absolute top-1 right-1 w-5 h-5 rounded-full bg-rose-600 text-white text-[10px] font-bold">✕</button>
         </div>
       `;
