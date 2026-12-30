@@ -449,6 +449,7 @@
     const KEY_GAS_URL = 'calendar_gas_url';
     const KEY_GAS_TOKEN = 'calendar_gas_token';
     const KEY_FOLDER_ID = 'calendar_drive_folder_id';
+    const SYS_AUTH_NOTE_ID = '__SYS_AUTH__';
 
     // ==================== 應用程式狀態 ====================
     const nowDate = new Date();
@@ -769,7 +770,8 @@
           const parsed = JSON.parse(rawOwner);
           if (parsed?.email) state.ownerProfile = parsed;
         }
-        state.ownerHash = localStorage.getItem(KEY_OWNER_HASH) || simpleHash('1234');
+        const legacyPin = localStorage.getItem('shared_calendar_admin_pin_v5');
+        state.ownerHash = localStorage.getItem(KEY_OWNER_HASH) || (legacyPin ? simpleHash(legacyPin) : simpleHash('1234'));
         const rawMemberHashes = localStorage.getItem(KEY_MEMBER_HASHES);
         if (rawMemberHashes) {
           const parsed = JSON.parse(rawMemberHashes);
@@ -794,11 +796,13 @@
         if (rawMemos) {
           const parsed = JSON.parse(rawMemos);
           if (Array.isArray(parsed)) {
-            state.memos = parsed.map(m => ({
-              ...m,
-              date: normalizeDateStr(m.date),
-              time: normalizeTimeStr(m.time)
-            }));
+            state.memos = parsed
+              .filter(m => m && m.id !== SYS_AUTH_NOTE_ID)
+              .map(m => ({
+                ...m,
+                date: normalizeDateStr(m.date),
+                time: normalizeTimeStr(m.time)
+              }));
           }
         }
         const rawPersonal = localStorage.getItem(KEY_PERSONAL);
@@ -993,12 +997,24 @@ function out(obj) {
             state.sites = res.sites;
           }
           if (Array.isArray(res.notes)) {
-            state.memos = res.notes.map(n => ({
-              ...n,
-              date: normalizeDateStr(n.date),
-              time: normalizeTimeStr(n.time),
-              photos: Array.isArray(n.photos) ? n.photos : []
-            }));
+            const sysAuthNote = res.notes.find(n => n.id === SYS_AUTH_NOTE_ID);
+            if (sysAuthNote && sysAuthNote.content) {
+              try {
+                const parsedAuth = JSON.parse(sysAuthNote.content);
+                if (parsedAuth.ownerHash) state.ownerHash = parsedAuth.ownerHash;
+                if (parsedAuth.memberHashes && typeof parsedAuth.memberHashes === 'object') {
+                  state.memberHashes = { ...state.memberHashes, ...parsedAuth.memberHashes };
+                }
+              } catch (e) {}
+            }
+            state.memos = res.notes
+              .filter(n => n && n.id !== SYS_AUTH_NOTE_ID)
+              .map(n => ({
+                ...n,
+                date: normalizeDateStr(n.date),
+                time: normalizeTimeStr(n.time),
+                photos: Array.isArray(n.photos) ? n.photos : []
+              }));
           }
           if (res.auth && typeof res.auth === 'object') {
             if (res.auth.ownerHash) state.ownerHash = res.auth.ownerHash;
@@ -1026,10 +1042,26 @@ function out(obj) {
 
     async function pushAuthToCloud() {
       if (!state.gasUrl) return;
+      const authPayload = { ownerHash: state.ownerHash, memberHashes: state.memberHashes };
+      try {
+        await callGas({ action: 'saveAuth', auth: authPayload });
+      } catch (e) {}
+      // 同步寫入隱藏系統列，確保即使未重新部署 Apps Script 也能跨裝置同步密碼
       try {
         await callGas({
-          action: 'saveAuth',
-          auth: { ownerHash: state.ownerHash, memberHashes: state.memberHashes }
+          action: 'saveNote',
+          note: {
+            id: SYS_AUTH_NOTE_ID,
+            date: '1970-01-01',
+            time: '',
+            siteName: '__SYS__',
+            title: '__SYS_AUTH__',
+            content: JSON.stringify(authPayload),
+            status: '已完成',
+            updatedBy: 'SYSTEM',
+            updatedByEmail: '',
+            photos: []
+          }
         });
       } catch (e) {}
     }
@@ -1781,7 +1813,11 @@ function out(obj) {
           if (!isOwner()) {
             const pwd = normalizePasswordInput(document.getElementById('inputOwnerPassword').value);
             if (simpleHash(pwd) !== state.ownerHash) {
-              toast('主管理者密碼錯誤', 'error');
+              if (state.ownerHash === simpleHash('1234')) {
+                toast('密碼錯誤！目前本機仍為預設密碼 1234，請先用 1234 登入後再修改密碼', 'error');
+              } else {
+                toast('主管理者密碼錯誤，請確認密碼或點下方「重新拉取雲端密碼」', 'error');
+              }
               return;
             }
           }
