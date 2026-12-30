@@ -1,0 +1,2644 @@
+<!DOCTYPE html>
+<html lang="zh-TW">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=5.0">
+    <title>工作月曆｜共用多工地雲端月曆</title>
+    <!-- PWA 支援（更新為工程黃主題色與新版 3D 工地月曆圖示） -->
+    <meta name="theme-color" content="#f59e0b">
+    <meta name="mobile-web-app-capable" content="yes">
+    <meta name="apple-mobile-web-app-capable" content="yes">
+    <meta name="apple-mobile-web-app-status-bar-style" content="default">
+    <meta name="apple-mobile-web-app-title" content="工作月曆">
+    <link id="appSvgFavicon" rel="icon" type="image/png" href="">
+    <link id="appAppleTouchIcon" rel="apple-touch-icon" href="">
+    <!-- 載入 Tailwind CSS -->
+    <script src="https://cdn.tailwindcss.com"></script>
+    <!-- 載入 SheetJS 以支援 Excel (.xlsx) 匯出 -->
+    <script src="https://cdn.sheetjs.com/xlsx-0.20.3/package/dist/xlsx.full.min.js"></script>
+    <!-- 載入 Inter 與 思源黑體 -->
+    <link rel="preconnect" href="https://fonts.googleapis.com">
+    <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+    <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&family=Noto+Sans+TC:wght@400;500;600;700&display=swap" rel="stylesheet">
+    <style>
+        body {
+            font-family: 'Inter', 'Noto Sans TC', -apple-system, BlinkMacSystemFont, sans-serif;
+            -webkit-tap-highlight-color: transparent;
+        }
+        ::-webkit-scrollbar {
+            width: 6px;
+            height: 6px;
+        }
+        ::-webkit-scrollbar-track {
+            background: transparent;
+        }
+        ::-webkit-scrollbar-thumb {
+            background: #cbd5e1;
+            border-radius: 9999px;
+        }
+        ::-webkit-scrollbar-thumb:hover {
+            background: #94a3b8;
+        }
+        @keyframes modalFadeIn {
+            from { opacity: 0; transform: scale(0.96) translateY(8px); }
+            to { opacity: 1; transform: scale(1) translateY(0); }
+        }
+        .animate-modal {
+            animation: modalFadeIn 0.2s cubic-bezier(0.16, 1, 0.3, 1) forwards;
+        }
+        /* 工作月曆列印專用區塊 */
+        #calendarPrintArea {
+            display: none;
+        }
+        @media print {
+            body {
+                background: #ffffff !important;
+                color: #0f172a !important;
+            }
+            header, #btnMobileFab, #calendarViewSection, #personalViewSection, #searchViewSection, .no-print {
+                display: none !important;
+            }
+            main {
+                max-width: 100% !important;
+                padding: 0 !important;
+                margin: 0 !important;
+            }
+            body.printing-calendar-list #calendarPrintArea,
+            body.printing-calendar-grid #calendarPrintArea {
+                display: block !important;
+                width: 100% !important;
+            }
+            body.printing-calendar-list #calendarPrintGridView,
+            body.printing-calendar-grid #calendarPrintListView {
+                display: none !important;
+            }
+            body.printing-calendar-list #calendarPrintListView,
+            body.printing-calendar-grid #calendarPrintGridView {
+                display: block !important;
+            }
+            .cal-print-table {
+                width: 100%;
+                border-collapse: collapse;
+                table-layout: fixed;
+            }
+            .cal-print-table th,
+            .cal-print-table td {
+                border: 1px solid #334155;
+                vertical-align: top;
+                padding: 6px;
+                font-size: 11px;
+                word-break: break-word;
+            }
+            .cal-print-grid-table th {
+                background: #f1f5f9;
+                text-align: center;
+                padding: 6px 4px;
+                font-size: 12px;
+            }
+            .cal-print-grid-table td {
+                height: 115px;
+            }
+        }
+    </style>
+</head>
+<body class="min-h-screen bg-gradient-to-br from-slate-50 via-teal-50/20 to-slate-100 text-slate-800 antialiased selection:bg-teal-100 selection:text-teal-800">
+
+    <!-- ==================== 頂部導覽列 ==================== -->
+    <header class="sticky top-0 z-30 bg-white/95 backdrop-blur-md border-b border-slate-200/80 shadow-sm">
+        <div class="max-w-[1600px] mx-auto px-3 sm:px-6 py-2.5 flex flex-wrap items-center justify-between gap-2.5">
+            <!-- 左側品牌標誌（新版黃底 3D 工地桌曆＋安全帽＋混凝土預拌車＋雲端同步圖示）與雲端狀態 -->
+            <div class="flex items-center gap-3 min-w-0">
+                <div class="w-11 h-11 rounded-[13px] flex items-center justify-center shadow-md shadow-amber-500/30 ring-1 ring-amber-400/50 shrink-0 overflow-hidden">
+                    <svg id="brandAppIconSvg" class="w-11 h-11 block" viewBox="0 0 256 256" fill="none" xmlns="http://www.w3.org/2000/svg">
+                        <defs>
+                            <!-- 工程黃立體圓角底色漸層 -->
+                            <linearGradient id="icBgGrad" x1="24" y1="16" x2="232" y2="244" gradientUnits="userSpaceOnUse">
+                                <stop offset="0%" stop-color="#fde047"/>
+                                <stop offset="48%" stop-color="#fbbf24"/>
+                                <stop offset="100%" stop-color="#d97706"/>
+                            </linearGradient>
+                            <!-- 底部立體高光邊緣 -->
+                            <linearGradient id="icRimGrad" x1="128" y1="6" x2="128" y2="250" gradientUnits="userSpaceOnUse">
+                                <stop offset="0%" stop-color="#fef08a" stop-opacity="0.85"/>
+                                <stop offset="30%" stop-color="#f59e0b" stop-opacity="0"/>
+                                <stop offset="100%" stop-color="#92400e" stop-opacity="0.45"/>
+                            </linearGradient>
+                            <!-- 桌曆藍綠橫條漸層 -->
+                            <linearGradient id="icCalTop" x1="56" y1="90" x2="168" y2="116" gradientUnits="userSpaceOnUse">
+                                <stop offset="0%" stop-color="#2d7a9c"/>
+                                <stop offset="100%" stop-color="#1e5670"/>
+                            </linearGradient>
+                            <!-- 桌曆白紙微光漸層 -->
+                            <linearGradient id="icCalPaper" x1="64" y1="108" x2="166" y2="206" gradientUnits="userSpaceOnUse">
+                                <stop offset="0%" stop-color="#ffffff"/>
+                                <stop offset="100%" stop-color="#f1f5f9"/>
+                            </linearGradient>
+                            <!-- 銀色雙線圈漸層 -->
+                            <linearGradient id="icRing" x1="0" y1="0" x2="0" y2="1">
+                                <stop offset="0%" stop-color="#f8fafc"/>
+                                <stop offset="50%" stop-color="#94a3b8"/>
+                                <stop offset="100%" stop-color="#475569"/>
+                            </linearGradient>
+                            <!-- 3D 黃色安全帽漸層 -->
+                            <radialGradient id="icHelmet" cx="38%" cy="30%" r="68%">
+                                <stop offset="0%" stop-color="#fef08a"/>
+                                <stop offset="45%" stop-color="#facc15"/>
+                                <stop offset="85%" stop-color="#eab308"/>
+                                <stop offset="100%" stop-color="#ca8a04"/>
+                            </radialGradient>
+                            <!-- 雲朵立體漸層 -->
+                            <linearGradient id="icCloud" x1="150" y1="156" x2="210" y2="208" gradientUnits="userSpaceOnUse">
+                                <stop offset="0%" stop-color="#ffffff"/>
+                                <stop offset="100%" stop-color="#e2e8f0"/>
+                            </linearGradient>
+                        </defs>
+
+                        <!-- 圓角正方形黃色底板與立體內邊框 -->
+                        <rect x="6" y="6" width="244" height="244" rx="54" fill="url(#icBgGrad)"/>
+                        <rect x="9" y="9" width="238" height="238" rx="51" stroke="url(#icRimGrad)" stroke-width="5"/>
+
+                        <!-- 地面柔和投影 -->
+                        <ellipse cx="132" cy="212" rx="86" ry="13" fill="#92400e" fill-opacity="0.28"/>
+
+                        <!-- 右側背景：RC 鋼筋混凝土結構建築物 -->
+                        <g transform="translate(158, 96)">
+                            <!-- 頂樓外露鋼筋 -->
+                            <line x1="10" y1="0" x2="10" y2="12" stroke="#64748b" stroke-width="2" stroke-linecap="round"/>
+                            <line x1="14" y1="2" x2="14" y2="12" stroke="#64748b" stroke-width="2" stroke-linecap="round"/>
+                            <line x1="27" y1="0" x2="27" y2="12" stroke="#64748b" stroke-width="2" stroke-linecap="round"/>
+                            <line x1="31" y1="3" x2="31" y2="12" stroke="#64748b" stroke-width="2" stroke-linecap="round"/>
+                            <line x1="45" y1="1" x2="45" y2="12" stroke="#64748b" stroke-width="2" stroke-linecap="round"/>
+                            <!-- 結構主體柱樑與樓板 -->
+                            <rect x="6" y="12" width="44" height="46" rx="2" fill="#94a3b8"/>
+                            <rect x="11" y="17" width="13" height="10" fill="#475569"/>
+                            <rect x="29" y="17" width="14" height="10" fill="#475569"/>
+                            <rect x="11" y="32" width="13" height="10" fill="#475569"/>
+                            <rect x="29" y="32" width="14" height="10" fill="#475569"/>
+                            <!-- 樓板橫樑高光與工程爬梯 -->
+                            <rect x="4" y="12" width="48" height="4" rx="1" fill="#cbd5e1"/>
+                            <rect x="4" y="27" width="48" height="4" rx="1" fill="#cbd5e1"/>
+                            <rect x="4" y="42" width="48" height="4" rx="1" fill="#cbd5e1"/>
+                            <line x1="41" y1="16" x2="41" y2="42" stroke="#d97706" stroke-width="1.8"/>
+                            <line x1="45" y1="16" x2="45" y2="42" stroke="#d97706" stroke-width="1.8"/>
+                        </g>
+
+                        <!-- 右側中景：黃白配色混凝土預拌車（水泥車） -->
+                        <g transform="translate(160, 136)">
+                            <!-- 車底陰影 -->
+                            <ellipse cx="32" cy="36" rx="30" ry="4.5" fill="#78350f" fill-opacity="0.35"/>
+                            <!-- 底盤 -->
+                            <rect x="4" y="25" width="54" height="6" rx="2" fill="#334155"/>
+                            <!-- 傾斜旋轉預拌桶（黃白條紋） -->
+                            <g transform="rotate(-14 22 16)">
+                                <ellipse cx="21" cy="15" rx="19" ry="12" fill="#f59e0b"/>
+                                <path d="M15 3.5 C19 3, 24 3, 27 4 L25 26.5 C21 27, 17 27, 13 26 Z" fill="#f8fafc"/>
+                                <ellipse cx="5" cy="15" rx="4" ry="7" fill="#d97706"/>
+                            </g>
+                            <!-- 白色車頭駕駛室 -->
+                            <path d="M39 11 H53 C56 11 58 13 59 17 L60 27 H39 V11 Z" fill="#f8fafc" stroke="#cbd5e1" stroke-width="1"/>
+                            <!-- 擋風玻璃與車頭水箱罩 -->
+                            <path d="M43 13.5 H53.5 L56 19.5 H43 V13.5 Z" fill="#1e293b"/>
+                            <rect x="55" y="22" width="4.5" height="3" rx="1" fill="#475569"/>
+                            <rect x="39" y="22" width="3" height="2" rx="0.5" fill="#f59e0b"/>
+                            <!-- 車輪組 -->
+                            <circle cx="13" cy="31" r="5.5" fill="#1e293b"/>
+                            <circle cx="13" cy="31" r="2.3" fill="#cbd5e1"/>
+                            <circle cx="26" cy="31" r="5.5" fill="#1e293b"/>
+                            <circle cx="26" cy="31" r="2.3" fill="#cbd5e1"/>
+                            <circle cx="49" cy="31" r="5.8" fill="#1e293b"/>
+                            <circle cx="49" cy="31" r="2.5" fill="#cbd5e1"/>
+                        </g>
+
+                        <!-- 主體：微側立體三角桌曆 -->
+                        <g>
+                            <!-- 桌曆左側立體三角支撐底座 -->
+                            <path d="M56 96 L43 192 L67 196 L65 104 Z" fill="#cbd5e1"/>
+                            <path d="M43 192 L67 196 L64 185 L52 184 Z" fill="#94a3b8"/>
+                            <!-- 桌曆後方多頁紙張厚度 -->
+                            <path d="M62 100 L161 95 L173 195 L69 203 Z" fill="#cbd5e1"/>
+                            <!-- 桌曆正面白色紙張 -->
+                            <path d="M58 97 L160 92 C163 92 165 94 166 97 L176 191 C176.5 195 174 198 170 198.5 L71 205 C67 205.2 64 202.5 63.5 198.5 L55 102 C54.7 99 56 97 58 97 Z" fill="url(#icCalPaper)"/>
+                            <!-- 桌曆頂部深藍綠橫條 -->
+                            <path d="M56 101 C55.6 97.5 58 95 61.5 94.8 L158.5 90 C162 89.8 164.8 92.2 165.3 95.7 L167.2 113 L57.8 118.5 L56 101 Z" fill="url(#icCalTop)"/>
+
+                            <!-- 左側與右側銀色金屬雙線圈環 -->
+                            <path d="M72 86 C72 80 80 80 80 87 L81 102 C81 105 76 105 76 102" stroke="url(#icRing)" stroke-width="4.5" stroke-linecap="round"/>
+                            <path d="M87 85 C87 79 95 79 95 86 L96 101 C96 104 91 104 91 101" stroke="url(#icRing)" stroke-width="4.5" stroke-linecap="round"/>
+                            <path d="M141 83 C141 77 149 77 149 84 L150 98 C150 101 145 101 145 98" stroke="url(#icRing)" stroke-width="4.5" stroke-linecap="round"/>
+
+                            <!-- 月曆日期方格網格（5 欄 x 4 列微透視排列） -->
+                            <g stroke="#cbd5e1" stroke-width="1.6" fill="#f8fafc">
+                                <!-- 第一列 -->
+                                <rect x="69" y="125" width="14" height="12" rx="2.5" transform="rotate(-2.5 69 125)"/>
+                                <rect x="88" y="124" width="14" height="12" rx="2.5" transform="rotate(-2.5 88 124)"/>
+                                <rect x="107" y="123" width="14" height="12" rx="2.5" transform="rotate(-2.5 107 123)"/>
+                                <rect x="126" y="122" width="14" height="12" rx="2.5" transform="rotate(-2.5 126 122)"/>
+                                <rect x="145" y="121" width="14" height="12" rx="2.5" fill="#e2e8f0" transform="rotate(-2.5 145 121)"/>
+                                <!-- 第二列 -->
+                                <rect x="71" y="142" width="14" height="12" rx="2.5" transform="rotate(-2.5 71 142)"/>
+                                <rect x="90" y="141" width="14" height="12" rx="2.5" transform="rotate(-2.5 90 141)"/>
+                                <rect x="109" y="140" width="14" height="12" rx="2.5" transform="rotate(-2.5 109 140)"/>
+                                <rect x="128" y="139" width="14" height="12" rx="2.5" transform="rotate(-2.5 128 139)"/>
+                                <rect x="147" y="138" width="14" height="12" rx="2.5" fill="#e2e8f0" transform="rotate(-2.5 147 138)"/>
+                                <!-- 第三列 -->
+                                <rect x="73" y="159" width="14" height="12" rx="2.5" transform="rotate(-2.5 73 159)"/>
+                                <rect x="92" y="158" width="14" height="12" rx="2.5" transform="rotate(-2.5 92 158)"/>
+                                <rect x="111" y="157" width="14" height="12" rx="2.5" transform="rotate(-2.5 111 157)"/>
+                                <rect x="130" y="156" width="14" height="12" rx="2.5" transform="rotate(-2.5 130 156)"/>
+                                <rect x="149" y="155" width="14" height="12" rx="2.5" fill="#e2e8f0" transform="rotate(-2.5 149 155)"/>
+                                <!-- 第四列 -->
+                                <rect x="75" y="176" width="14" height="12" rx="2.5" transform="rotate(-2.5 75 176)"/>
+                                <rect x="94" y="175" width="14" height="12" rx="2.5" transform="rotate(-2.5 94 175)"/>
+                                <rect x="113" y="174" width="14" height="12" rx="2.5" transform="rotate(-2.5 113 174)"/>
+                            </g>
+
+                            <!-- 多工地立體水滴座標針：青綠色、橘色、紫色 -->
+                            <!-- 青綠針 -->
+                            <g transform="translate(86, 118)">
+                                <path d="M10 0 C4.5 0 0 4.5 0 10 C0 16.8 10 25 10 25 C10 25 20 16.8 20 10 C20 4.5 15.5 0 10 0 Z" fill="#14b8a6"/>
+                                <circle cx="10" cy="9.5" r="4.2" fill="#0f766e"/>
+                                <circle cx="8.5" cy="8" r="1.5" fill="#99f6e4"/>
+                            </g>
+                            <!-- 紫色針 -->
+                            <g transform="translate(133, 112)">
+                                <path d="M10 0 C4.5 0 0 4.5 0 10 C0 16.8 10 25 10 25 C10 25 20 16.8 20 10 C20 4.5 15.5 0 10 0 Z" fill="#8b5cf6"/>
+                                <circle cx="10" cy="9.5" r="4.2" fill="#5b21b6"/>
+                                <circle cx="8.5" cy="8" r="1.5" fill="#ddd6fe"/>
+                            </g>
+                            <!-- 橘色針 -->
+                            <g transform="translate(103, 146)">
+                                <path d="M10 0 C4.5 0 0 4.5 0 10 C0 16.8 10 25 10 25 C10 25 20 16.8 20 10 C20 4.5 15.5 0 10 0 Z" fill="#f97316"/>
+                                <circle cx="10" cy="9.5" r="4.2" fill="#9a3412"/>
+                                <circle cx="8.5" cy="8" r="1.5" fill="#fed7aa"/>
+                            </g>
+
+                            <!-- 綠色打勾完成齒輪徽章 -->
+                            <g transform="translate(128, 152)">
+                                <circle cx="10" cy="10" r="9.5" fill="#22c55e" stroke="#15803d" stroke-width="1.2"/>
+                                <path d="M5.8 10.2 L8.8 13.2 L14.5 7.2" stroke="#ffffff" stroke-width="2.6" stroke-linecap="round" stroke-linejoin="round"/>
+                            </g>
+                        </g>
+
+                        <!-- 桌曆上方：立體黃色工地安全帽 -->
+                        <g transform="translate(80, 44) rotate(7 42 32)">
+                            <!-- 帽底投影 -->
+                            <ellipse cx="44" cy="56" rx="39" ry="7" fill="#0f172a" fill-opacity="0.24"/>
+                            <!-- 安全帽圓頂主體 -->
+                            <path d="M9 44 C9 19 25 6 44 6 C63 6 78 19 79 44 Z" fill="url(#icHelmet)"/>
+                            <!-- 頂部立體加強筋與高光 -->
+                            <path d="M31 9 C38 4 50 4 56 9 L59 42 H29 Z" fill="#fde047" fill-opacity="0.45"/>
+                            <path d="M21 16 C16 24 14 33 14 42" stroke="#fef9c3" stroke-width="3" stroke-linecap="round" stroke-opacity="0.7"/>
+                            <!-- 安全帽側邊卡槽細節 -->
+                            <rect x="19" y="38" width="9" height="5" rx="1.5" fill="#ca8a04"/>
+                            <rect x="40" y="39" width="11" height="5" rx="1.5" fill="#ca8a04"/>
+                            <!-- 前伸立體帽簷 -->
+                            <path d="M4 43 C18 48 56 49 87 45 C89 48 83 55 67 57 C45 59 17 53 4 46 Z" fill="#eab308" stroke="#ca8a04" stroke-width="1"/>
+                        </g>
+
+                        <!-- 右下前景：立體白雲與雙向循環同步箭頭 -->
+                        <g transform="translate(135, 156)">
+                            <!-- 雲朵投影 -->
+                            <ellipse cx="40" cy="49" rx="34" ry="5.5" fill="#78350f" fill-opacity="0.25"/>
+                            <!-- 3D 厚度底層 -->
+                            <path d="M18 45 C9 45 3 39 3 31 C3 24 8 18.5 15 18 C17 9 25 3 35 3 C45 3 53 9.5 55.5 18.5 C62 19.5 67 25 67 32 C67 39.5 61 45 53 45 Z" fill="#cbd5e1" transform="translate(-2, 3)"/>
+                            <!-- 雲朵潔白正面 -->
+                            <path d="M18 45 C9 45 3 39 3 31 C3 24 8 18.5 15 18 C17 9 25 3 35 3 C45 3 53 9.5 55.5 18.5 C62 19.5 67 25 67 32 C67 39.5 61 45 53 45 Z" fill="url(#icCloud)"/>
+                            <!-- 雙向同步循環箭頭 -->
+                            <g transform="translate(23, 15)" stroke="#1e5670" stroke-width="3.2" stroke-linecap="round" stroke-linejoin="round" fill="none">
+                                <path d="M3 10 A10 10 0 0 1 19.5 4.5"/>
+                                <polyline points="19.5 0.5 20.2 5.5 15.2 5.5"/>
+                                <path d="M21 14 A10 10 0 0 1 4.5 19.5"/>
+                                <polyline points="4.5 23.5 3.8 18.5 8.8 18.5"/>
+                            </g>
+                        </g>
+                    </svg>
+                </div>
+                <div class="min-w-0">
+                    <div class="flex items-center gap-2">
+                        <h1 class="text-base sm:text-lg font-bold text-slate-900 tracking-tight truncate">工作月曆</h1>
+                        <span class="px-2 py-0.5 rounded-md text-[10px] font-bold bg-amber-50 text-amber-800 border border-amber-300/80 shrink-0">多工地共用版</span>
+                    </div>
+                    <div class="flex items-center gap-1.5 text-xs text-slate-500">
+                        <span id="syncDot" class="w-2 h-2 rounded-full bg-blue-500 shrink-0"></span>
+                        <span id="syncText" class="truncate">預覽模擬模式（本機互動預覽中）</span>
+                    </div>
+                </div>
+            </div>
+
+            <!-- 右側功能操作區 -->
+            <div class="flex flex-wrap items-center gap-1.5 sm:gap-2">
+                <!-- 三核心視圖切換膠囊（含獨立「個人記事」頁籤） -->
+                <div class="inline-flex flex-wrap p-1 rounded-xl bg-slate-100 border border-slate-200/80 gap-0.5">
+                    <button id="btnModeCalendar" type="button" class="px-3 py-1.5 rounded-lg text-xs font-semibold bg-white text-indigo-600 shadow-sm transition-all flex items-center gap-1 whitespace-nowrap">
+                        <span>📅 工地共用月曆</span>
+                    </button>
+                    <button id="btnModePersonal" type="button" class="px-3 py-1.5 rounded-lg text-xs font-medium text-slate-600 hover:text-slate-900 transition-all flex items-center gap-1 whitespace-nowrap">
+                        <span>👤 個人記事</span>
+                    </button>
+                    <button id="btnModeSearch" type="button" class="px-3 py-1.5 rounded-lg text-xs font-medium text-slate-600 hover:text-slate-900 transition-all flex items-center gap-1 whitespace-nowrap">
+                        <span>🔍 綜合查詢</span>
+                    </button>
+                </div>
+
+                <!-- 目前登入帳號身分徽章 -->
+                <button id="btnOpenAccountModal" type="button" title="切換或設定目前登入的共用成員帳號" class="px-2.5 py-1.5 rounded-xl text-xs font-semibold bg-indigo-50 text-indigo-800 border border-indigo-200/80 hover:bg-indigo-100 active:scale-95 transition-all flex items-center gap-1.5 whitespace-nowrap">
+                    <span id="headerUserAvatar" class="w-5 h-5 rounded-full bg-indigo-600 text-white text-[10px] font-bold flex items-center justify-center shrink-0">主</span>
+                    <span id="headerUserName" class="max-w-[130px] truncate">主帳號（管理者）</span>
+                </button>
+
+                <!-- 回到今天 -->
+                <button id="btnToday" type="button" class="px-2.5 py-2 rounded-xl text-xs font-medium text-slate-700 bg-white border border-slate-200 hover:bg-slate-50 active:scale-95 transition-all whitespace-nowrap">
+                    今天
+                </button>
+
+                <!-- 一鍵雙向同步按鈕 -->
+                <button id="btnQuickSync" type="button" title="與主要者 Google 雲端資料夾雙向同步" class="px-2.5 py-2 rounded-xl text-xs font-semibold text-teal-700 bg-teal-50 border border-teal-200/90 hover:bg-teal-100 active:scale-95 transition-all flex items-center gap-1 whitespace-nowrap">
+                    <svg id="quickSyncIcon" class="w-3.5 h-3.5 shrink-0 transition-transform" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                        <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2.2" d="M4 4v5h.582m15.356 2A8.001 8.001 0 004.582 9m0 0H9m11 11v-5h-.581m0 0a8.003 8.003 0 01-15.357-2m15.357 2H15"></path>
+                    </svg>
+                    <span>同步</span>
+                </button>
+
+                <!-- 雲端設定 -->
+                <button id="btnOpenSettings" type="button" title="設定主要者雲端資料夾、密碼與共用連結" class="px-2.5 py-2 rounded-xl text-xs font-medium text-slate-700 bg-white border border-slate-200 hover:bg-slate-50 active:scale-95 transition-all flex items-center gap-1 whitespace-nowrap">
+                    <svg class="w-4 h-4 text-indigo-500 shrink-0" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                        <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M3 15a4 4 0 004 4h9a5 5 0 10-.1-9.999 5.002 5.002 0 10-9.78 2.096A4.001 4.001 0 003 15z"></path>
+                    </svg>
+                    <span class="hidden sm:inline">雲端共用設定</span>
+                </button>
+
+                <!-- 開啟雲端資料夾 -->
+                <a id="btnHeaderDriveFolderTop" href="#" target="_blank" rel="noopener noreferrer" title="開啟主要者 Google 雲端硬碟資料夾" class="px-2.5 py-2 rounded-xl text-xs font-semibold text-emerald-700 bg-emerald-50 border border-emerald-200 hover:bg-emerald-100 active:scale-95 transition-all inline-flex items-center gap-1 whitespace-nowrap">
+                    <span>📁 雲端資料夾</span>
+                </a>
+
+                <!-- 主新增按鈕 -->
+                <button id="btnOpenAddModal" type="button" class="px-3.5 py-2 rounded-xl text-xs font-semibold text-white bg-gradient-to-r from-indigo-600 to-blue-600 hover:from-indigo-700 hover:to-blue-700 shadow-md shadow-indigo-500/20 active:scale-95 transition-all flex items-center gap-1 whitespace-nowrap">
+                    <span>+ 新增記事</span>
+                </button>
+            </div>
+        </div>
+    </header>
+
+    <!-- ==================== 模擬操作導覽小橫幅（可關閉） ==================== -->
+    <div id="simGuideBanner" class="no-print max-w-[1600px] mx-auto px-3 sm:px-6 pt-3">
+        <div class="px-4 py-2.5 rounded-2xl bg-gradient-to-r from-teal-50 via-indigo-50/70 to-amber-50/60 border border-teal-200/70 flex flex-wrap items-center justify-between gap-2 text-xs text-slate-700 shadow-sm">
+            <div class="flex flex-wrap items-center gap-2">
+                <span class="px-2 py-0.5 rounded-md font-bold bg-teal-600 text-white text-[11px]">互動模擬指南</span>
+                <span>已預載本月多工地模擬記事與現場照片！試試點選右上角 <button type="button" id="btnBannerSwitchRole" class="font-bold text-indigo-700 underline hover:text-indigo-900">切換成員身分（林監工 / 王設計師）</button> 體驗工地權限隔離，或點日期新增拍照記事、匯出 Excel。</span>
+            </div>
+            <button id="btnCloseSimBanner" type="button" class="text-slate-400 hover:text-slate-700 font-bold px-1.5" title="隱藏提示">✕</button>
+        </div>
+    </div>
+
+    <!-- ==================== 主內容區（全寬舒適版） ==================== -->
+    <main class="max-w-[1600px] mx-auto px-3 sm:px-6 py-4 sm:py-5 pb-24 sm:pb-10 space-y-5">
+
+        <!-- ==================== 視圖一：📅 工地共用月曆（加大格子＋工地案名篩選） ==================== -->
+        <section id="calendarViewSection" class="space-y-5">
+            <!-- 月曆全寬大卡片 -->
+            <div class="bg-white rounded-2xl border border-slate-200/80 shadow-sm overflow-hidden">
+                <!-- 工具列：月份切換＋列印 -->
+                <div class="px-4 sm:px-6 py-3.5 border-b border-slate-100 flex flex-wrap items-center justify-between gap-3 bg-slate-50/60">
+                    <div class="flex flex-wrap items-center gap-1.5 sm:gap-2">
+                        <button id="btnPrevMonth" type="button" aria-label="上個月" class="p-2 rounded-xl text-slate-600 hover:text-indigo-600 hover:bg-indigo-50 active:scale-95 transition-all">
+                            <svg class="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                                <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M15 19l-7-7 7-7"></path>
+                            </svg>
+                        </button>
+
+                        <select id="selectYear" aria-label="選擇年份" class="px-3 py-1.5 rounded-xl text-sm font-bold text-slate-800 bg-white border border-slate-200 hover:border-indigo-300 focus:outline-none cursor-pointer"></select>
+                        <select id="selectMonth" aria-label="選擇月份" class="px-3 py-1.5 rounded-xl text-sm font-bold text-slate-800 bg-white border border-slate-200 hover:border-indigo-300 focus:outline-none cursor-pointer"></select>
+
+                        <button id="btnNextMonth" type="button" aria-label="下個月" class="p-2 rounded-xl text-slate-600 hover:text-indigo-600 hover:bg-indigo-50 active:scale-95 transition-all">
+                            <svg class="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                                <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M9 5l7 7-7 7"></path>
+                            </svg>
+                        </button>
+
+                        <span id="monthSummaryBadge" class="ml-1 px-2.5 py-1 rounded-full text-xs font-semibold bg-indigo-50 text-indigo-700 border border-indigo-100 whitespace-nowrap">
+                            本月 0 筆
+                        </span>
+                    </div>
+
+                    <div class="flex flex-wrap items-center gap-2">
+                        <a id="btnHeaderDriveFolder" href="#" target="_blank" rel="noopener noreferrer" class="hidden px-3 py-1.5 rounded-xl text-xs font-semibold text-emerald-700 bg-emerald-50 hover:bg-emerald-100 border border-emerald-200 transition-colors whitespace-nowrap">
+                            📁 主帳號雲端資料夾 ↗
+                        </a>
+                        <button id="btnManageSites" type="button" class="px-3 py-1.5 rounded-xl text-xs font-semibold text-teal-800 bg-teal-50 hover:bg-teal-100 border border-teal-200 transition-colors whitespace-nowrap">
+                            🏗 管理工地案名
+                        </button>
+                        <button id="btnCalendarPrintModal" type="button" class="px-3 py-1.5 rounded-xl text-xs font-semibold text-indigo-800 bg-indigo-50 hover:bg-indigo-100 border border-indigo-200 transition-colors whitespace-nowrap">
+                            🖨 列印 / 匯出月曆
+                        </button>
+                    </div>
+                </div>
+
+                <!-- 工地案名快速篩選膠囊列 -->
+                <div class="px-4 sm:px-6 py-2.5 border-b border-slate-100 bg-white flex items-center gap-2 overflow-x-auto">
+                    <span class="text-xs font-bold text-slate-500 shrink-0 mr-1">工地篩選：</span>
+                    <div id="siteFilterBar" class="flex items-center gap-1.5 shrink-0"></div>
+                </div>
+
+                <!-- 星期標題列 -->
+                <div class="grid grid-cols-7 border-b border-slate-200/80 bg-slate-50/70 text-center py-3 text-xs sm:text-sm font-bold tracking-wider">
+                    <div class="text-rose-500">日</div>
+                    <div class="text-slate-700">一</div>
+                    <div class="text-slate-700">二</div>
+                    <div class="text-slate-700">三</div>
+                    <div class="text-slate-700">四</div>
+                    <div class="text-slate-700">五</div>
+                    <div class="text-blue-600">六</div>
+                </div>
+
+                <!-- 42 格加大月曆網格 -->
+                <div id="calendarGrid" class="grid grid-cols-7 divide-x divide-y divide-slate-200/70 bg-white"></div>
+            </div>
+
+            <!-- 下方全寬：當日記事詳細面板 -->
+            <div class="bg-white rounded-2xl border border-slate-200/80 shadow-sm overflow-hidden">
+                <div class="px-4 sm:px-6 py-4 border-b border-slate-100 bg-gradient-to-r from-slate-50 to-indigo-50/30 flex flex-wrap items-center justify-between gap-3">
+                    <div class="min-w-0">
+                        <div class="flex items-center gap-2 flex-wrap">
+                            <h2 id="selectedDateTitle" class="text-lg sm:text-xl font-bold text-slate-900 tracking-tight whitespace-nowrap">2026年12月29日</h2>
+                            <span id="selectedDateTodayBadge" class="px-2 py-0.5 rounded-full text-xs font-bold bg-indigo-100 text-indigo-700 whitespace-nowrap shrink-0">今天</span>
+                            <span id="selectedDateHolidayBadge" class="hidden px-2 py-0.5 rounded-full text-xs font-bold bg-rose-100 text-rose-700 whitespace-nowrap shrink-0"></span>
+                        </div>
+                        <p id="selectedDateSubtitle" class="text-xs text-slate-500 mt-0.5">星期二 • 共 0 筆記事</p>
+                    </div>
+
+                    <button id="btnAddForSelectedDate" type="button" class="shrink-0 px-4 py-2 rounded-xl text-xs sm:text-sm font-semibold text-white bg-indigo-600 hover:bg-indigo-700 shadow-sm active:scale-95 transition-all whitespace-nowrap">
+                        + 新增當日記事（可拍照）
+                    </button>
+                </div>
+
+                <!-- 快速新增單行輸入列（含選擇工地案名） -->
+                <div class="px-4 sm:px-6 py-3 border-b border-slate-100 bg-slate-50/50">
+                    <form id="quickAddForm" class="flex flex-wrap sm:flex-nowrap items-center gap-2">
+                        <select id="quickSiteSelect" aria-label="選擇工地案名" class="w-full sm:w-44 px-3 py-2 rounded-xl text-xs sm:text-sm font-semibold bg-white border border-slate-200 focus:outline-none focus:ring-2 focus:ring-indigo-500/30"></select>
+                        <input id="quickTitleInput" type="text" placeholder="快速新增當日工作記事，按 Enter 立即儲存..." class="flex-1 min-w-[200px] px-3.5 py-2 rounded-xl text-xs sm:text-sm bg-white border border-slate-200 placeholder:text-slate-400 focus:outline-none focus:ring-2 focus:ring-indigo-500/30 focus:border-indigo-500">
+                        <button type="submit" class="px-4 py-2 rounded-xl bg-indigo-600 text-white text-xs sm:text-sm font-semibold hover:bg-indigo-700 active:scale-95 transition-all shrink-0 whitespace-nowrap">
+                            快速新增
+                        </button>
+                    </form>
+                </div>
+
+                <!-- 當日記事卡片網格（寬版並排顯示） -->
+                <div id="dailyNotesList" class="p-4 sm:p-6 grid grid-cols-1 md:grid-cols-2 xl:grid-cols-3 gap-4"></div>
+            </div>
+        </section>
+
+        <!-- ==================== 視圖一之二：👤 個人記事（完全獨立月曆，私人專屬） ==================== -->
+        <section id="personalViewSection" class="hidden space-y-5">
+            <div class="bg-white rounded-2xl border border-purple-200/80 shadow-sm overflow-hidden">
+                <!-- 工具列 -->
+                <div class="px-4 sm:px-6 py-3.5 border-b border-purple-100 flex flex-wrap items-center justify-between gap-3 bg-gradient-to-r from-purple-50/70 to-fuchsia-50/40">
+                    <div class="flex flex-wrap items-center gap-1.5 sm:gap-2">
+                        <button id="btnPersonalPrevMonth" type="button" aria-label="上個月" class="p-2 rounded-xl text-slate-600 hover:text-purple-700 hover:bg-purple-100/70 active:scale-95 transition-all">
+                            <svg class="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                                <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M15 19l-7-7 7-7"></path>
+                            </svg>
+                        </button>
+                        <select id="selectPersonalYear" aria-label="選擇年份" class="px-3 py-1.5 rounded-xl text-sm font-bold text-slate-800 bg-white border border-purple-200 hover:border-purple-400 focus:outline-none cursor-pointer"></select>
+                        <select id="selectPersonalMonth" aria-label="選擇月份" class="px-3 py-1.5 rounded-xl text-sm font-bold text-slate-800 bg-white border border-purple-200 hover:border-purple-400 focus:outline-none cursor-pointer"></select>
+                        <button id="btnPersonalNextMonth" type="button" aria-label="下個月" class="p-2 rounded-xl text-slate-600 hover:text-purple-700 hover:bg-purple-100/70 active:scale-95 transition-all">
+                            <svg class="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                                <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M9 5l7 7-7 7"></path>
+                            </svg>
+                        </button>
+                        <span id="personalMonthSummaryBadge" class="ml-1 px-2.5 py-1 rounded-full text-xs font-semibold bg-purple-100 text-purple-800 border border-purple-200 whitespace-nowrap">
+                            本月 0 筆
+                        </span>
+                    </div>
+
+                    <div class="flex flex-wrap items-center gap-2">
+                        <span class="px-3 py-1.5 rounded-xl text-xs font-bold text-purple-800 bg-white border border-purple-200 shadow-sm flex items-center gap-1.5">
+                            <span>🔒 私人專屬</span>
+                            <span class="text-[10px] font-medium text-purple-500">獨立儲存・與工地完全分開</span>
+                        </span>
+                        <button id="btnPersonalPrintModal" type="button" class="px-3 py-1.5 rounded-xl text-xs font-semibold text-purple-800 bg-purple-100 hover:bg-purple-200 border border-purple-200 transition-colors whitespace-nowrap">
+                            🖨 列印 / 匯出個人月曆
+                        </button>
+                    </div>
+                </div>
+
+                <!-- 星期標題列 -->
+                <div class="grid grid-cols-7 border-b border-purple-200/70 bg-purple-50/40 text-center py-3 text-xs sm:text-sm font-bold tracking-wider">
+                    <div class="text-rose-500">日</div>
+                    <div class="text-slate-700">一</div>
+                    <div class="text-slate-700">二</div>
+                    <div class="text-slate-700">三</div>
+                    <div class="text-slate-700">四</div>
+                    <div class="text-slate-700">五</div>
+                    <div class="text-blue-600">六</div>
+                </div>
+
+                <!-- 42 格加大個人月曆網格 -->
+                <div id="personalCalendarGrid" class="grid grid-cols-7 divide-x divide-y divide-purple-100 bg-white"></div>
+            </div>
+
+            <!-- 下方全寬：當日個人記事面板 -->
+            <div class="bg-white rounded-2xl border border-purple-200/80 shadow-sm overflow-hidden">
+                <div class="px-4 sm:px-6 py-4 border-b border-purple-100 bg-gradient-to-r from-purple-50/70 to-fuchsia-50/40 flex flex-wrap items-center justify-between gap-3">
+                    <div class="min-w-0">
+                        <div class="flex items-center gap-2 flex-wrap">
+                            <h2 id="personalSelectedDateTitle" class="text-lg sm:text-xl font-bold text-slate-900 tracking-tight whitespace-nowrap">2026年12月29日</h2>
+                            <span id="personalSelectedDateTodayBadge" class="px-2 py-0.5 rounded-full text-xs font-bold bg-purple-100 text-purple-700 whitespace-nowrap shrink-0">今天</span>
+                            <span id="personalSelectedDateHolidayBadge" class="hidden px-2 py-0.5 rounded-full text-xs font-bold bg-rose-100 text-rose-700 whitespace-nowrap shrink-0"></span>
+                        </div>
+                        <p id="personalSelectedDateSubtitle" class="text-xs text-slate-500 mt-0.5">星期二 • 共 0 筆個人記事</p>
+                    </div>
+                    <button id="btnAddPersonalForSelectedDate" type="button" class="shrink-0 px-4 py-2 rounded-xl text-xs sm:text-sm font-semibold text-white bg-purple-600 hover:bg-purple-700 shadow-sm active:scale-95 transition-all whitespace-nowrap">
+                        + 新增個人記事（可拍照）
+                    </button>
+                </div>
+
+                <!-- 快速新增個人記事 -->
+                <div class="px-4 sm:px-6 py-3 border-b border-purple-100 bg-purple-50/20">
+                    <form id="personalQuickAddForm" class="flex flex-wrap sm:flex-nowrap items-center gap-2">
+                        <input id="personalQuickTitleInput" type="text" placeholder="快速新增個人私人記事，按 Enter 立即儲存..." class="flex-1 min-w-[200px] px-3.5 py-2 rounded-xl text-xs sm:text-sm bg-white border border-purple-200 placeholder:text-slate-400 focus:outline-none focus:ring-2 focus:ring-purple-500/30 focus:border-purple-500">
+                        <button type="submit" class="px-4 py-2 rounded-xl bg-purple-600 text-white text-xs sm:text-sm font-semibold hover:bg-purple-700 active:scale-95 transition-all shrink-0 whitespace-nowrap">
+                            快速新增
+                        </button>
+                    </form>
+                </div>
+
+                <!-- 當日個人記事卡片網格 -->
+                <div id="personalDailyNotesList" class="p-4 sm:p-6 grid grid-cols-1 md:grid-cols-2 xl:grid-cols-3 gap-4"></div>
+            </div>
+        </section>
+
+        <!-- ==================== 視圖二：🔍 綜合查詢模式 ==================== -->
+        <section id="searchViewSection" class="hidden space-y-5">
+            <div class="bg-white rounded-2xl border border-slate-200/80 shadow-sm p-4 sm:p-6">
+                <div class="flex flex-wrap items-center justify-between gap-2 mb-4">
+                    <div>
+                        <h2 class="text-base sm:text-lg font-bold text-slate-900">綜合查詢（工地共用・個人記事）</h2>
+                        <p class="text-xs text-slate-500">支援跨日期關鍵字、工地案名、狀態與日期區間即時檢索</p>
+                    </div>
+                    <button id="btnResetSearch" type="button" class="px-3 py-1.5 rounded-xl text-xs font-medium text-slate-600 bg-slate-100 hover:bg-slate-200 transition-colors">
+                        清除條件
+                    </button>
+                </div>
+                <div class="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-12 gap-3">
+                    <div class="lg:col-span-2">
+                        <label for="searchScope" class="block text-xs font-semibold text-slate-600 mb-1">搜尋範圍</label>
+                        <select id="searchScope" class="w-full px-3 py-2 rounded-xl text-sm bg-slate-50 border border-slate-200 focus:bg-white focus:outline-none">
+                            <option value="ALL">全部資料</option>
+                            <option value="work">僅工地共用</option>
+                            <option value="personal">僅個人記事</option>
+                        </select>
+                    </div>
+                    <div class="lg:col-span-2">
+                        <label for="searchSite" class="block text-xs font-semibold text-slate-600 mb-1">工地案名</label>
+                        <select id="searchSite" class="w-full px-3 py-2 rounded-xl text-sm bg-slate-50 border border-slate-200 focus:bg-white focus:outline-none">
+                            <option value="ALL">全部工地</option>
+                        </select>
+                    </div>
+                    <div class="lg:col-span-3">
+                        <label for="searchKeyword" class="block text-xs font-semibold text-slate-600 mb-1">關鍵字</label>
+                        <input id="searchKeyword" type="text" placeholder="搜尋標題、備註、編輯者..." class="w-full px-3 py-2 rounded-xl text-sm bg-slate-50 border border-slate-200 focus:bg-white focus:outline-none">
+                    </div>
+                    <div class="lg:col-span-1">
+                        <label for="searchStatus" class="block text-xs font-semibold text-slate-600 mb-1">狀態</label>
+                        <select id="searchStatus" class="w-full px-2 py-2 rounded-xl text-sm bg-slate-50 border border-slate-200 focus:bg-white focus:outline-none">
+                            <option value="ALL">全部</option>
+                            <option value="待辦">待辦</option>
+                            <option value="進行中">進行中</option>
+                            <option value="已完成">已完成</option>
+                        </select>
+                    </div>
+                    <div class="lg:col-span-2">
+                        <label for="searchStartDate" class="block text-xs font-semibold text-slate-600 mb-1">起始日期</label>
+                        <input id="searchStartDate" type="date" class="w-full px-3 py-2 rounded-xl text-sm bg-slate-50 border border-slate-200 focus:bg-white focus:outline-none">
+                    </div>
+                    <div class="lg:col-span-2">
+                        <label for="searchEndDate" class="block text-xs font-semibold text-slate-600 mb-1">結束日期</label>
+                        <input id="searchEndDate" type="date" class="w-full px-3 py-2 rounded-xl text-sm bg-slate-50 border border-slate-200 focus:bg-white focus:outline-none">
+                    </div>
+                </div>
+            </div>
+
+            <div class="bg-white rounded-2xl border border-slate-200/80 shadow-sm overflow-hidden">
+                <div class="px-4 sm:px-6 py-3.5 border-b border-slate-100 bg-slate-50/50 flex items-center justify-between">
+                    <span id="searchCountLabel" class="text-xs sm:text-sm font-semibold text-slate-700">共找到 0 筆符合的資料</span>
+                    <span class="text-xs text-slate-400">點擊結果可直接跳轉至對應月曆日期</span>
+                </div>
+                <div id="searchResultsList" class="divide-y divide-slate-100"></div>
+            </div>
+        </section>
+
+        <!-- ==================== 工作月曆列印專用容器 ==================== -->
+        <section id="calendarPrintArea" class="space-y-4">
+            <div class="flex items-end justify-between border-b-2 border-slate-800 pb-2">
+                <div>
+                    <h2 id="calendarPrintTitle" class="text-xl font-bold text-slate-900">工作月曆</h2>
+                    <p id="calendarPrintMeta" class="text-xs text-slate-600 mt-0.5">列印模式</p>
+                </div>
+                <span id="calendarPrintCount" class="text-xs font-bold text-slate-700">共 0 筆記事</span>
+            </div>
+            <div id="calendarPrintGridView">
+                <table class="cal-print-table cal-print-grid-table">
+                    <thead>
+                        <tr>
+                            <th style="color:#dc2626;">日</th>
+                            <th>一</th>
+                            <th>二</th>
+                            <th>三</th>
+                            <th>四</th>
+                            <th>五</th>
+                            <th style="color:#2563eb;">六</th>
+                        </tr>
+                    </thead>
+                    <tbody id="calendarPrintGridTbody"></tbody>
+                </table>
+            </div>
+            <div id="calendarPrintListView">
+                <table class="cal-print-table">
+                    <thead>
+                        <tr style="background:#f1f5f9;">
+                            <th style="width:11%;">日期</th>
+                            <th style="width:11%;">工地 / 分類</th>
+                            <th style="width:7%;">時間</th>
+                            <th style="width:9%;">狀態 / 完成</th>
+                            <th style="width:16%;">記事標題</th>
+                            <th style="width:20%;">詳細備註</th>
+                            <th style="width:10%;">編輯者</th>
+                            <th style="width:16%;">附加照片</th>
+                        </tr>
+                    </thead>
+                    <tbody id="calendarPrintListTbody"></tbody>
+                </table>
+            </div>
+        </section>
+    </main>
+
+    <!-- 手機版右下角懸浮新增按鈕 -->
+    <button id="btnMobileFab" type="button" aria-label="新增記事" class="sm:hidden fixed bottom-5 right-5 z-30 w-14 h-14 rounded-full bg-gradient-to-r from-indigo-600 to-blue-600 text-white shadow-xl shadow-indigo-600/30 flex items-center justify-center active:scale-90 transition-transform">
+        <svg class="w-6 h-6" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+            <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2.5" d="M12 4v16m8-8H4"></path>
+        </svg>
+    </button>
+
+    <!-- ==================== 彈窗一：新增／編輯記事（工地共用 / 個人記事共用） ==================== -->
+    <div id="noteModal" class="no-print hidden fixed inset-0 z-50 items-center justify-center p-3 sm:p-4 bg-slate-900/50 backdrop-blur-sm">
+        <div class="bg-white rounded-2xl shadow-2xl border border-slate-200 w-full max-w-lg max-h-[92vh] flex flex-col overflow-hidden animate-modal">
+            <div class="px-5 py-4 border-b border-slate-100 flex items-center justify-between bg-slate-50/60">
+                <h3 id="noteModalTitle" class="text-base sm:text-lg font-bold text-slate-900">新增工作記事</h3>
+                <button id="btnCloseNoteModal" type="button" aria-label="關閉視窗" class="p-1.5 rounded-xl text-slate-400 hover:text-slate-600 hover:bg-slate-100">✕</button>
+            </div>
+            <form id="noteForm" class="p-5 space-y-4 overflow-y-auto">
+                <div class="grid grid-cols-2 gap-3">
+                    <div>
+                        <label for="inputNoteDate" class="block text-xs font-semibold text-slate-700 mb-1">日期 <span class="text-rose-500">*</span></label>
+                        <input id="inputNoteDate" type="date" required class="w-full px-3 py-2 rounded-xl text-sm bg-slate-50 border border-slate-200 focus:bg-white focus:outline-none">
+                    </div>
+                    <div>
+                        <label for="inputNoteTime" class="block text-xs font-semibold text-slate-700 mb-1">時間 <span class="text-slate-400 font-normal">(選填)</span></label>
+                        <input id="inputNoteTime" type="time" class="w-full px-3 py-2 rounded-xl text-sm bg-slate-50 border border-slate-200 focus:bg-white focus:outline-none">
+                    </div>
+                </div>
+                <div class="grid grid-cols-2 gap-3">
+                    <div id="noteSiteFieldWrap">
+                        <label id="labelNoteSite" for="inputNoteSite" class="block text-xs font-semibold text-slate-700 mb-1">工地案名</label>
+                        <select id="inputNoteSite" class="w-full px-3 py-2 rounded-xl text-sm bg-slate-50 border border-slate-200 focus:bg-white focus:outline-none"></select>
+                    </div>
+                    <div id="noteStatusFieldWrap">
+                        <label for="inputNoteStatus" class="block text-xs font-semibold text-slate-700 mb-1">執行狀態</label>
+                        <select id="inputNoteStatus" class="w-full px-3 py-2 rounded-xl text-sm bg-slate-50 border border-slate-200 focus:bg-white focus:outline-none">
+                            <option value="待辦">待辦</option>
+                            <option value="進行中">進行中</option>
+                            <option value="已完成">已完成</option>
+                        </select>
+                    </div>
+                </div>
+                <div>
+                    <label for="inputNoteTitle" class="block text-xs font-semibold text-slate-700 mb-1">記事標題 <span class="text-rose-500">*</span></label>
+                    <input id="inputNoteTitle" type="text" required placeholder="例如：工地巡檢、廠商協調、個人備忘..." class="w-full px-3 py-2 rounded-xl text-sm bg-slate-50 border border-slate-200 focus:bg-white focus:outline-none">
+                </div>
+                <div id="noteCompletedAtRow" class="hidden p-3 rounded-xl bg-emerald-50/70 border border-emerald-200/80">
+                    <label for="inputNoteCompletedAt" class="block text-xs font-semibold text-emerald-800 mb-1">完成時間</label>
+                    <input id="inputNoteCompletedAt" type="datetime-local" class="w-full px-3 py-2 rounded-xl text-sm bg-white border border-emerald-200 text-slate-800 focus:outline-none">
+                </div>
+                <div>
+                    <label for="inputNoteContent" class="block text-xs font-semibold text-slate-700 mb-1">詳細備註</label>
+                    <textarea id="inputNoteContent" rows="3" placeholder="輸入詳細事項或補充說明..." class="w-full px-3 py-2 rounded-xl text-sm bg-slate-50 border border-slate-200 focus:bg-white focus:outline-none resize-none"></textarea>
+                </div>
+                <div>
+                    <label class="block text-xs font-semibold text-slate-700 mb-1.5">附加照片</label>
+                    <div id="photoCloudBanner" class="mb-2.5 px-3 py-2 rounded-xl text-xs flex items-center justify-between gap-2 bg-amber-50 border border-amber-200/80 text-amber-800">
+                        <span id="photoCloudBannerText">目前為本機模擬預覽模式，照片可直接預覽與測試</span>
+                        <button id="btnGoDriveSetup" type="button" class="shrink-0 font-bold underline hover:text-amber-950 whitespace-nowrap">設定雲端 →</button>
+                    </div>
+                    <div class="flex flex-wrap items-center gap-2">
+                        <input id="inputCameraPhoto" type="file" accept="image/*" capture="environment" multiple class="hidden">
+                        <button id="btnTakePhoto" type="button" class="px-3 py-2 rounded-xl text-xs font-semibold text-indigo-700 bg-indigo-50 hover:bg-indigo-100 border border-indigo-200/80">
+                            📷 現場拍照
+                        </button>
+                        <input id="inputAlbumPhoto" type="file" accept="image/*" multiple class="hidden">
+                        <button id="btnChoosePhoto" type="button" class="px-3 py-2 rounded-xl text-xs font-semibold text-slate-700 bg-slate-100 hover:bg-slate-200/80 border border-slate-200">
+                            🖼 相簿多選
+                        </button>
+                        <button id="btnInsertMockPhoto" type="button" class="px-3 py-2 rounded-xl text-xs font-semibold text-teal-800 bg-teal-50 hover:bg-teal-100 border border-teal-200/90">
+                            ✨ 插入模擬工地現場照片
+                        </button>
+                    </div>
+                    <div id="photoPreviewWrapper" class="hidden mt-3 space-y-2">
+                        <div class="text-xs text-indigo-700 font-semibold" id="photoPreviewCountText">已選 0 張照片</div>
+                        <div id="photoPreviewGrid" class="grid grid-cols-2 sm:grid-cols-3 gap-2.5"></div>
+                    </div>
+                </div>
+                <div class="pt-3 border-t border-slate-100 flex items-center justify-end gap-2">
+                    <button id="btnCancelNoteModal" type="button" class="px-4 py-2 rounded-xl text-xs sm:text-sm font-medium text-slate-600 bg-slate-100 hover:bg-slate-200">取消</button>
+                    <button id="btnSubmitNote" type="submit" class="px-5 py-2 rounded-xl text-xs sm:text-sm font-semibold text-white bg-gradient-to-r from-indigo-600 to-blue-600 hover:from-indigo-700 hover:to-blue-700 shadow-md">儲存記事</button>
+                </div>
+            </form>
+        </div>
+    </div>
+
+    <!-- ==================== 彈窗二：管理工地案名 ==================== -->
+    <div id="sitesModal" class="no-print hidden fixed inset-0 z-50 items-center justify-center p-3 sm:p-4 bg-slate-900/50 backdrop-blur-sm">
+        <div class="bg-white rounded-2xl shadow-2xl border border-slate-200 w-full max-w-md max-h-[88vh] flex flex-col overflow-hidden animate-modal">
+            <div class="px-5 py-4 border-b border-slate-100 flex items-center justify-between bg-slate-50/60 shrink-0">
+                <h3 class="text-base font-bold text-slate-900">🏗 管理工地案名與代表色</h3>
+                <button id="btnCloseSitesModal" type="button" class="p-1.5 rounded-xl text-slate-400 hover:text-slate-600 hover:bg-slate-100">✕</button>
+            </div>
+            <div class="p-5 space-y-4 overflow-y-auto flex-1">
+                <form id="addSiteForm" class="space-y-2 p-3 rounded-xl bg-teal-50/50 border border-teal-200/70">
+                    <div class="flex items-center gap-2">
+                        <input id="inputNewSiteColor" type="color" value="#0d9488" class="w-9 h-9 rounded-xl border border-slate-200 cursor-pointer shrink-0">
+                        <input id="inputNewSiteName" type="text" required placeholder="輸入新工地案名..." class="flex-1 min-w-0 px-3 py-2 rounded-xl text-sm bg-white border border-slate-200 focus:outline-none focus:ring-2 focus:ring-teal-500/30">
+                        <button type="submit" class="px-3.5 py-2 rounded-xl text-xs font-semibold text-white bg-teal-600 hover:bg-teal-700 shrink-0">+ 新增工地</button>
+                    </div>
+                    <input id="inputNewSiteMembers" type="text" placeholder="選填：初始指派成員信箱（多個用逗號分隔）" class="w-full px-3 py-1.5 rounded-lg text-xs bg-white border border-slate-200 focus:outline-none focus:ring-2 focus:ring-teal-500/30">
+                </form>
+                <div id="sitesManageList" class="space-y-2.5"></div>
+            </div>
+            <!-- 底部明確儲存操作列 -->
+            <div class="px-5 py-3.5 border-t border-slate-100 bg-slate-50/80 flex items-center justify-between gap-2 shrink-0">
+                <span class="text-[11px] text-slate-500">修改代表色、案名或信箱後請點擊儲存</span>
+                <div class="flex items-center gap-2">
+                    <button id="btnCancelSitesModal" type="button" class="px-3.5 py-2 rounded-xl text-xs font-medium text-slate-600 bg-white border border-slate-200 hover:bg-slate-100">取消</button>
+                    <button id="btnSaveSitesChanges" type="button" class="px-4 py-2 rounded-xl text-xs font-bold text-white bg-gradient-to-r from-teal-600 to-emerald-600 hover:from-teal-700 hover:to-emerald-700 shadow-sm active:scale-95 transition-all">
+                        ✓ 儲存變更
+                    </button>
+                </div>
+            </div>
+        </div>
+    </div>
+
+    <!-- ==================== 彈窗三：成員登入／切換身分 ==================== -->
+    <div id="accountModal" class="no-print hidden fixed inset-0 z-50 items-center justify-center p-3 sm:p-4 bg-slate-900/50 backdrop-blur-sm">
+        <div class="bg-white rounded-2xl shadow-2xl border border-slate-200 w-full max-w-md overflow-hidden animate-modal">
+            <div class="px-5 py-4 border-b border-slate-100 flex items-center justify-between bg-slate-50/60">
+                <h3 class="text-base font-bold text-slate-900">登入 / 切換共用成員身分</h3>
+                <button id="btnCloseAccountModal" type="button" class="p-1.5 rounded-xl text-slate-400 hover:text-slate-600 hover:bg-slate-100">✕</button>
+            </div>
+            <div class="p-5 space-y-4">
+                <p class="text-xs text-slate-600 leading-relaxed">
+                    共用成員登入各自名稱與信箱後，只會看到被指派的工地月曆，新增或修改記事時會自動標記編輯者身分；個人記事則依登入信箱完全獨立隔離。
+                </p>
+                <form id="memberLoginForm" class="space-y-3">
+                    <div>
+                        <label for="inputMemberName" class="block text-xs font-semibold text-slate-700 mb-1">成員姓名 / 暱稱</label>
+                        <input id="inputMemberName" type="text" required placeholder="例如：王主任" class="w-full px-3 py-2 rounded-xl text-sm bg-slate-50 border border-slate-200 focus:bg-white focus:outline-none">
+                    </div>
+                    <div>
+                        <label for="inputMemberEmail" class="block text-xs font-semibold text-slate-700 mb-1">Google 帳號 / 信箱</label>
+                        <input id="inputMemberEmail" type="email" required placeholder="例如：wang@gmail.com" class="w-full px-3 py-2 rounded-xl text-sm bg-slate-50 border border-slate-200 focus:bg-white focus:outline-none">
+                    </div>
+                    <button type="submit" class="w-full py-2.5 rounded-xl text-sm font-semibold text-white bg-indigo-600 hover:bg-indigo-700 shadow-sm">
+                        儲存並以此身分登入
+                    </button>
+                </form>
+                <div class="pt-3 border-t border-slate-100 space-y-2.5">
+                    <p class="text-[11px] font-semibold text-slate-500">預覽模擬：一鍵切換不同角色測試權限隔離（即時反映最新指派工地）：</p>
+                    <div id="quickLoginButtonsContainer" class="flex flex-wrap gap-1.5"></div>
+                    <div class="pt-2 border-t border-slate-100 flex items-center justify-between">
+                        <span class="text-[11px] text-slate-400">想重新載入預設模擬範例？</span>
+                        <button id="btnResetDemoData" type="button" class="px-2.5 py-1 rounded-lg text-xs font-semibold text-rose-700 bg-rose-50 hover:bg-rose-100 border border-rose-200">
+                            🔄 重置模擬範例資料
+                        </button>
+                    </div>
+                </div>
+            </div>
+        </div>
+    </div>
+
+    <!-- ==================== 彈窗四：主帳號 Google 雲端共用與同步設定 ==================== -->
+    <div id="settingsModal" class="no-print hidden fixed inset-0 z-50 items-center justify-center p-3 sm:p-4 bg-slate-900/50 backdrop-blur-sm">
+        <div class="bg-white rounded-2xl shadow-2xl border border-slate-200 w-full max-w-xl max-h-[90vh] flex flex-col overflow-hidden animate-modal">
+            <div class="px-5 py-4 border-b border-slate-100 flex items-center justify-between bg-slate-50/60">
+                <h3 class="text-base sm:text-lg font-bold text-slate-900">主帳號雲端資料夾共用與同步設定</h3>
+                <button id="btnCloseSettingsModal" type="button" class="p-1.5 rounded-xl text-slate-400 hover:text-slate-600 hover:bg-slate-100">✕</button>
+            </div>
+
+            <div class="p-5 space-y-5 overflow-y-auto text-sm">
+                <div class="p-4 rounded-2xl bg-indigo-50/60 border border-indigo-100 space-y-3">
+                    <div class="flex items-center justify-between gap-2">
+                        <h4 class="font-bold text-indigo-950 text-sm">1. 綁定主要者 Google 雲端資料夾</h4>
+                        <span class="px-2 py-0.5 rounded-full text-[11px] font-semibold bg-emerald-100 text-emerald-800">多人共用同步</span>
+                    </div>
+                    <p class="text-xs text-slate-600 leading-relaxed">
+                        <strong>運作方式：</strong>由主要者部署一次 Apps Script 並填入下方網址與資料夾 ID，再複製「共用配對連結」傳給其他成員。成員點開連結並登入自己帳號後，所有記事、工地案名與照片都會<strong>統一同步到主要者的雲端</strong>。
+                    </p>
+
+                    <div class="space-y-2.5">
+                        <div>
+                            <label for="inputGasUrl" class="block text-[11px] font-semibold text-slate-700 mb-1">主要者 Google Apps Script 網頁應用程式網址</label>
+                            <div class="flex gap-2">
+                                <input id="inputGasUrl" type="url" placeholder="貼上 https://script.google.com/macros/s/.../exec" class="flex-1 min-w-0 px-3 py-2 text-xs bg-white border border-slate-200 rounded-xl focus:outline-none">
+                                <button id="btnSaveGasUrl" type="button" class="shrink-0 px-3.5 py-2 rounded-xl text-xs font-semibold text-white bg-indigo-600 hover:bg-indigo-700">
+                                    儲存並連線
+                                </button>
+                            </div>
+                        </div>
+
+                        <div class="grid grid-cols-1 sm:grid-cols-2 gap-2">
+                            <div>
+                                <label for="inputGasToken" class="block text-[11px] font-semibold text-slate-700 mb-1">團隊共用存取密碼</label>
+                                <input id="inputGasToken" type="text" placeholder="設定私人密碼，例如 889922" class="w-full px-3 py-2 text-xs bg-white border border-slate-200 rounded-xl focus:outline-none">
+                            </div>
+                            <div>
+                                <label for="inputDriveFolderId" class="block text-[11px] font-semibold text-slate-700 mb-1">主帳號雲端資料夾網址 / ID</label>
+                                <input id="inputDriveFolderId" type="text" placeholder="留空則自動建立共用資料夾" class="w-full px-3 py-2 text-xs bg-white border border-slate-200 rounded-xl focus:outline-none">
+                            </div>
+                        </div>
+
+                        <div id="gasConnectionFeedback" class="hidden px-3 py-2 rounded-xl text-xs leading-relaxed"></div>
+                        <div class="pt-1 flex flex-wrap items-center gap-2">
+                            <a id="btnOpenDriveFolder" href="#" target="_blank" rel="noopener noreferrer" class="hidden items-center gap-1.5 px-3 py-1.5 rounded-lg text-xs font-semibold text-emerald-700 bg-emerald-50 hover:bg-emerald-100 border border-emerald-200">
+                                <span>開啟主帳號雲端資料夾 ↗</span>
+                            </a>
+                            <button id="btnManualSync" type="button" class="px-3 py-1.5 rounded-lg text-xs font-semibold text-indigo-700 bg-white hover:bg-indigo-50 border border-indigo-200">
+                                🔄 立即雙向同步
+                            </button>
+                            <button id="btnCopyPairingLink" type="button" class="px-3 py-1.5 rounded-lg text-xs font-semibold text-amber-800 bg-amber-50 hover:bg-amber-100 border border-amber-200">
+                                📲 複製共用配對連結（給其他成員）
+                            </button>
+                        </div>
+                    </div>
+
+                    <details class="bg-white rounded-xl border border-indigo-100 p-3 text-xs text-slate-600">
+                        <summary class="font-semibold text-indigo-700 cursor-pointer select-none">查看 Apps Script 後端程式碼（純月曆・多工地・雲端硬碟存圖增強版）</summary>
+                        <ol class="list-decimal list-inside space-y-1 mt-2 text-slate-600 leading-relaxed">
+                            <li>由主要者（擁有者）開啟自己的 Google 試算表 →「擴充功能」→「Apps Script」。</li>
+                            <li>複製下方程式碼覆蓋貼上並儲存，點「部署」→「新增部署作業」→ 類型選「網頁應用程式」、誰可以存取選「<strong>所有人</strong>」。</li>
+                            <li>將產生的 `/exec` 網址貼到上方並按「儲存並連線」，再把「共用配對連結」傳給組員即可。</li>
+                        </ol>
+                        <div class="mt-2.5">
+                            <button id="btnCopyGasCode" type="button" class="px-3 py-1.5 rounded-lg text-xs font-semibold text-white bg-slate-800 hover:bg-slate-900">
+                                一鍵複製 Google Apps Script 程式碼
+                            </button>
+                        </div>
+                    </details>
+                </div>
+
+                <div class="p-4 rounded-2xl bg-slate-50 border border-slate-200/80 space-y-3">
+                    <h4 class="font-bold text-slate-800 text-sm">2. 本機 JSON 備份與還原</h4>
+                    <div class="flex flex-wrap gap-2">
+                        <button id="btnExportJson" type="button" class="px-3.5 py-2 rounded-xl text-xs font-semibold text-slate-700 bg-white border border-slate-200 hover:bg-slate-100">
+                            匯出 JSON 備份
+                        </button>
+                        <input id="inputImportJson" type="file" accept=".json" class="hidden">
+                        <button id="btnImportJson" type="button" class="px-3.5 py-2 rounded-xl text-xs font-semibold text-slate-700 bg-white border border-slate-200 hover:bg-slate-100">
+                            匯入 JSON 還原
+                        </button>
+                    </div>
+                </div>
+            </div>
+        </div>
+    </div>
+
+    <!-- ==================== 彈窗五：工作月曆列印與匯出選擇器 ==================== -->
+    <div id="calendarPrintModal" class="no-print hidden fixed inset-0 z-50 items-center justify-center p-3 sm:p-4 bg-slate-900/50 backdrop-blur-sm">
+        <div class="bg-white rounded-2xl shadow-2xl border border-slate-200 w-full max-w-md p-5 space-y-4 animate-modal">
+            <div class="flex items-center justify-between border-b border-slate-100 pb-3">
+                <h3 class="text-base font-bold text-slate-900">工作月曆列印 / PDF / Excel 匯出</h3>
+                <button id="btnCloseCalendarPrintModal" type="button" class="text-slate-400 hover:text-slate-600 px-1">✕</button>
+            </div>
+            <div class="space-y-3 text-xs sm:text-sm">
+                <div>
+                    <label for="calPrintMonthInput" class="block text-xs font-semibold text-slate-600 mb-1">月份</label>
+                    <input id="calPrintMonthInput" type="month" class="w-full px-3 py-2 rounded-xl bg-slate-50 border border-slate-200 font-bold text-indigo-700">
+                </div>
+                <div class="grid grid-cols-2 gap-2">
+                    <div>
+                        <label for="calPrintLayoutSelect" class="block text-xs font-semibold text-slate-600 mb-1">版面格式</label>
+                        <select id="calPrintLayoutSelect" class="w-full px-3 py-2 rounded-xl bg-slate-50 border border-slate-200 font-semibold text-slate-800">
+                            <option value="grid">🗓 整個月份表格</option>
+                            <option value="list">📋 條列式明細</option>
+                        </select>
+                    </div>
+                    <div class="flex items-end pb-1">
+                        <label class="flex items-center gap-2 text-xs text-slate-700 cursor-pointer select-none">
+                            <input id="calPrintOnlyWithNotes" type="checkbox" class="rounded text-indigo-600">
+                            <span>條列僅列有記事日</span>
+                        </label>
+                    </div>
+                </div>
+                <div class="grid grid-cols-1 sm:grid-cols-2 gap-2 pt-1">
+                    <button id="btnPrintCalendarNow" type="button" class="py-2.5 px-3 rounded-xl text-xs font-bold text-white bg-indigo-600 hover:bg-indigo-700 shadow-sm">
+                        🖨 立即列印 / 另存 PDF
+                    </button>
+                    <button id="btnExportCalendarPdfCloud" type="button" class="py-2.5 px-3 rounded-xl text-xs font-bold text-white bg-rose-600 hover:bg-rose-700 shadow-sm">
+                        📄 匯出 PDF 存雲端
+                    </button>
+                </div>
+                <div class="grid grid-cols-1 sm:grid-cols-2 gap-2">
+                    <button id="btnExportCalendarExcelCloud" type="button" class="py-2.5 px-3 rounded-xl text-xs font-bold text-white bg-emerald-600 hover:bg-emerald-700 shadow-sm">
+                        📊 匯出 Excel 存雲端
+                    </button>
+                    <button id="btnDownloadCalendarExcelLocal" type="button" class="py-2.5 px-3 rounded-xl text-xs font-semibold text-emerald-800 bg-emerald-50 hover:bg-emerald-100 border border-emerald-200">
+                        ⬇ 下載 Excel 至裝置
+                    </button>
+                </div>
+            </div>
+        </div>
+    </div>
+
+    <!-- ==================== 彈窗六：全螢幕照片大圖燈箱 ==================== -->
+    <div id="lightboxModal" class="no-print hidden fixed inset-0 z-50 items-center justify-center p-4 bg-slate-950/90 backdrop-blur-sm">
+        <button id="btnCloseLightbox" type="button" aria-label="關閉大圖" class="absolute top-4 right-4 p-2.5 rounded-full bg-white/15 hover:bg-white/25 text-white transition-colors">✕</button>
+        <div class="max-w-4xl max-h-[88vh] flex flex-col items-center gap-3">
+            <img id="lightboxImg" src="" alt="大圖檢視" class="max-w-full max-h-[76vh] rounded-xl object-contain shadow-2xl">
+            <div class="flex flex-wrap items-center justify-center gap-3 px-4">
+                <p id="lightboxCaption" class="text-xs sm:text-sm font-medium text-white/90 text-center"></p>
+                <a id="lightboxDriveLink" href="#" target="_blank" rel="noopener noreferrer" class="hidden px-3 py-1 rounded-full text-xs font-semibold bg-white/15 hover:bg-white/25 text-white border border-white/20">
+                    在 Google 雲端硬碟開啟原圖 ↗
+                </a>
+            </div>
+        </div>
+    </div>
+
+    <!-- ==================== 彈窗七：自訂刪除確認視窗 ==================== -->
+    <div id="deleteModal" class="no-print hidden fixed inset-0 z-50 items-center justify-center p-4 bg-slate-900/50 backdrop-blur-sm">
+        <div class="bg-white rounded-2xl shadow-2xl border border-slate-200 w-full max-w-sm p-5 space-y-4 animate-modal">
+            <div class="flex items-start gap-3">
+                <div class="w-10 h-10 rounded-full bg-rose-100 text-rose-600 flex items-center justify-center shrink-0 font-bold">!</div>
+                <div>
+                    <h4 class="text-base font-bold text-slate-900">確定要刪除這筆資料嗎？</h4>
+                    <p id="deleteTargetTitle" class="text-xs text-slate-500 mt-1">刪除後將無法復原。</p>
+                </div>
+            </div>
+            <div class="flex justify-end gap-2 pt-2">
+                <button id="btnCancelDelete" type="button" class="px-4 py-2 rounded-xl text-xs font-semibold text-slate-600 bg-slate-100 hover:bg-slate-200">取消</button>
+                <button id="btnConfirmDelete" type="button" class="px-4 py-2 rounded-xl text-xs font-semibold text-white bg-rose-600 hover:bg-rose-700">確定刪除</button>
+            </div>
+        </div>
+    </div>
+
+    <!-- 雲端匯出完成懸浮連結卡片 -->
+    <div id="cloudExportFloatingCard" class="no-print hidden fixed bottom-20 sm:bottom-6 right-4 z-50 w-[92%] max-w-sm bg-white rounded-2xl shadow-2xl border border-emerald-200 p-4 space-y-2.5 animate-modal">
+        <div class="flex items-start justify-between gap-2">
+            <div class="flex items-center gap-2">
+                <span class="w-6 h-6 rounded-full bg-emerald-100 text-emerald-700 flex items-center justify-center text-xs font-bold shrink-0">✓</span>
+                <p class="text-xs font-bold text-slate-900">已存入主要者 Google 雲端硬碟</p>
+            </div>
+            <button id="btnCloseFloatingExportCard" type="button" class="text-slate-400 hover:text-slate-600 text-xs font-bold px-1">✕</button>
+        </div>
+        <p id="floatingExportFileName" class="text-xs text-slate-600 break-all pl-8"></p>
+        <div class="flex items-center gap-2 pl-8">
+            <a id="floatingExportFileLink" href="#" target="_blank" rel="noopener noreferrer" class="px-3 py-1.5 rounded-lg text-xs font-semibold text-white bg-emerald-600 hover:bg-emerald-700">開啟檔案 ↗</a>
+            <a id="floatingExportFolderLink" href="#" target="_blank" rel="noopener noreferrer" class="px-3 py-1.5 rounded-lg text-xs font-semibold text-slate-700 bg-slate-100 hover:bg-slate-200">資料夾 ↗</a>
+        </div>
+    </div>
+
+    <!-- 底部操作提示 Toast 容器 -->
+    <div id="toastContainer" class="no-print fixed bottom-20 sm:bottom-6 left-1/2 -translate-x-1/2 z-50 flex flex-col items-center gap-2 pointer-events-none w-[90%] max-w-sm"></div>
+
+    <script>
+        // ==========================================
+        // 1. 常數、台灣國定假日、日期工具與全局狀態
+        // ==========================================
+        const WEEKDAYS = ['星期日', '星期一', '星期二', '星期三', '星期四', '星期五', '星期六'];
+        const LOCAL_STORAGE_KEY = 'shared_calendar_memos_sim_v4';
+        const LOCAL_PERSONAL_KEY = 'shared_calendar_personal_sim_v4';
+        const LOCAL_SITES_KEY = 'shared_calendar_sites_sim_v4';
+        const LOCAL_USER_KEY = 'shared_calendar_user_sim_v4';
+        const GAS_URL_STORAGE_KEY = 'calendar_gas_url';
+        const GAS_TOKEN_STORAGE_KEY = 'calendar_gas_token';
+        const DRIVE_FOLDER_ID_KEY = 'calendar_drive_folder_id';
+        const DRIVE_FOLDER_URL_KEY = 'calendar_drive_folder_url';
+
+        const TW_HOLIDAYS = {
+            '2025-01-01': '元旦', '2025-01-28': '除夕', '2025-01-29': '初一', '2025-01-30': '初二', '2025-01-31': '初三',
+            '2025-02-28': '和平紀念日', '2025-04-04': '兒童/清明', '2025-05-01': '勞動節', '2025-05-31': '端午節',
+            '2025-09-28': '教師節', '2025-10-06': '中秋節', '2025-10-10': '國慶日', '2025-12-25': '行憲紀念日',
+            '2026-01-01': '元旦', '2026-02-16': '除夕', '2026-02-17': '初一', '2026-02-18': '初二', '2026-02-19': '初三',
+            '2026-02-28': '和平紀念日', '2026-04-04': '兒童節', '2026-04-05': '清明節', '2026-05-01': '勞動節',
+            '2026-06-19': '端午節', '2026-09-25': '中秋節', '2026-09-28': '教師節', '2026-10-10': '國慶日',
+            '2026-10-25': '光復節', '2026-12-25': '行憲紀念日',
+            '2027-01-01': '元旦', '2027-02-05': '除夕', '2027-02-06': '初一', '2027-02-07': '初二', '2027-02-08': '初三',
+            '2027-02-28': '和平紀念日', '2027-04-04': '兒童節', '2027-04-05': '清明節', '2027-05-01': '勞動節',
+            '2027-06-09': '端午節', '2027-09-15': '中秋節', '2027-10-10': '國慶日', '2027-12-25': '行憲紀念日'
+        };
+
+        function getTwHolidayName(dateStr) { return TW_HOLIDAYS[dateStr] || ''; }
+        function formatDateStr(d) {
+            return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`;
+        }
+        function offsetDateStr(baseDate, offsetDays) {
+            const d = new Date(baseDate.getFullYear(), baseDate.getMonth(), baseDate.getDate() + offsetDays);
+            return formatDateStr(d);
+        }
+        function parseDateStr(s) {
+            const p = String(s || '').split('-').map(Number);
+            return (p.length === 3 && p[0]) ? new Date(p[0], p[1] - 1, p[2]) : new Date();
+        }
+        function formatNowTimestamp() {
+            const d = new Date();
+            return `${formatDateStr(d)} ${String(d.getHours()).padStart(2, '0')}:${String(d.getMinutes()).padStart(2, '0')}`;
+        }
+        function toDatetimeLocalValue(v) {
+            const s = String(v || '').trim();
+            return s ? s.replace(' ', 'T').slice(0, 16) : '';
+        }
+        function fromDatetimeLocalValue(v) {
+            const s = String(v || '').trim();
+            return s ? s.replace('T', ' ').slice(0, 16) : '';
+        }
+        function escapeHTML(str) {
+            return String(str ?? '').replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;').replace(/"/g, '&quot;').replace(/'/g, '&#39;');
+        }
+        function arrayBufferToBase64(buffer) {
+            const bytes = new Uint8Array(buffer);
+            let binary = '';
+            for (let i = 0; i < bytes.length; i += 0x8000) binary += String.fromCharCode.apply(null, bytes.subarray(i, i + 0x8000));
+            return btoa(binary);
+        }
+
+        // 動態繪製逼真的模擬工地現場查驗照片 (Canvas JPEG DataURL)
+        function createMockSitePhoto(siteLabel, captionText, accentHex = '#0d9488', sceneIndex = 0) {
+            const canvas = document.createElement('canvas');
+            canvas.width = 720;
+            canvas.height = 480;
+            const ctx = canvas.getContext('2d');
+
+            // 背景漸層（工地天空與結構層次）
+            const skyGrad = ctx.createLinearGradient(0, 0, 0, 480);
+            if (sceneIndex % 2 === 0) {
+                skyGrad.addColorStop(0, '#0f172a');
+                skyGrad.addColorStop(0.55, '#1e293b');
+                skyGrad.addColorStop(1, '#334155');
+            } else {
+                skyGrad.addColorStop(0, '#1e3a5f');
+                skyGrad.addColorStop(0.55, '#334155');
+                skyGrad.addColorStop(1, '#475569');
+            }
+            ctx.fillStyle = skyGrad;
+            ctx.fillRect(0, 0, 720, 480);
+
+            // 繪製模擬建築結構網格 / 鷹架線條
+            ctx.strokeStyle = 'rgba(255, 255, 255, 0.12)';
+            ctx.lineWidth = 2;
+            for (let x = 60; x < 680; x += 80) {
+                ctx.beginPath(); ctx.moveTo(x, 70); ctx.lineTo(x, 380); ctx.stroke();
+            }
+            for (let y = 90; y < 380; y += 65) {
+                ctx.beginPath(); ctx.moveTo(50, y); ctx.lineTo(670, y); ctx.stroke();
+            }
+
+            // 模擬工地安全警示黃黑斜紋條
+            ctx.save();
+            ctx.fillStyle = '#f59e0b';
+            ctx.fillRect(0, 380, 720, 14);
+            ctx.fillStyle = '#1e293b';
+            for (let x = 0; x < 740; x += 36) {
+                ctx.beginPath();
+                ctx.moveTo(x, 380); ctx.lineTo(x + 18, 380); ctx.lineTo(x + 8, 394); ctx.lineTo(x - 10, 394);
+                ctx.closePath(); ctx.fill();
+            }
+            ctx.restore();
+
+            // 模擬建築立面與吊臂剪影
+            ctx.strokeStyle = '#fbbf24';
+            ctx.lineWidth = 4;
+            ctx.beginPath();
+            ctx.moveTo(140, 380); ctx.lineTo(140, 110); ctx.lineTo(430, 110);
+            ctx.stroke();
+            ctx.lineWidth = 2;
+            ctx.beginPath();
+            ctx.moveTo(140, 145); ctx.lineTo(390, 110);
+            ctx.moveTo(370, 110); ctx.lineTo(370, 210);
+            ctx.stroke();
+
+            // 模擬檢驗標示框
+            ctx.fillStyle = 'rgba(15, 23, 42, 0.72)';
+            ctx.strokeStyle = accentHex;
+            ctx.lineWidth = 3;
+            ctx.beginPath();
+            ctx.roundRect(40, 36, 360, 86, 12);
+            ctx.fill();
+            ctx.stroke();
+
+            ctx.fillStyle = accentHex;
+            ctx.fillRect(54, 52, 10, 54);
+
+            ctx.fillStyle = '#ffffff';
+            ctx.font = 'bold 24px "Noto Sans TC", sans-serif';
+            ctx.fillText(siteLabel, 76, 78);
+
+            ctx.fillStyle = '#cbd5e1';
+            ctx.font = '16px "Noto Sans TC", sans-serif';
+            ctx.fillText(captionText, 76, 104);
+
+            // 底部工程相機浮水印資訊列
+            ctx.fillStyle = 'rgba(15, 23, 42, 0.9)';
+            ctx.fillRect(0, 394, 720, 86);
+
+            ctx.fillStyle = '#fbbf24';
+            ctx.font = 'bold 17px "Inter", "Noto Sans TC", sans-serif';
+            ctx.fillText(`📷 現場工程查驗紀錄｜${formatNowTimestamp()}`, 28, 428);
+
+            ctx.fillStyle = '#e2e8f0';
+            ctx.font = '15px "Noto Sans TC", sans-serif';
+            ctx.fillText(`查驗項目：${captionText}  •  GPS 定位已簽章`, 28, 456);
+
+            return canvas.toDataURL('image/jpeg', 0.84);
+        }
+
+        const nowObj = new Date();
+        const todayStr = formatDateStr(nowObj);
+
+        const state = {
+            viewMode: 'calendar',
+            currentYear: nowObj.getFullYear(),
+            currentMonth: nowObj.getMonth(),
+            selectedDate: todayStr,
+            sites: [],
+            activeSiteFilter: 'ALL',
+            memos: [],
+            personalMemos: [],
+            currentUser: { name: '主帳號（管理者）', email: 'owner@gmail.com', role: 'owner' },
+            editingMemoId: null,
+            editingScope: 'work',
+            pendingDeleteMemoId: null,
+            pendingDeleteScope: 'work',
+            tempPhotos: [],
+            photoCache: {},
+            mockPhotoCounter: 1,
+            gasUrl: localStorage.getItem(GAS_URL_STORAGE_KEY) || '',
+            gasToken: localStorage.getItem(GAS_TOKEN_STORAGE_KEY) || '',
+            driveFolderId: localStorage.getItem(DRIVE_FOLDER_ID_KEY) || '',
+            driveFolderUrl: localStorage.getItem(DRIVE_FOLDER_URL_KEY) || '',
+            isSyncingNow: false
+        };
+
+        // ==========================================
+        // 2. 本機資料存取、豐富模擬資料與 UI 提示
+        // ==========================================
+        function hasCloudChannel() { return Boolean(state.gasUrl); }
+        function normalizeGasUrl(u) { return String(u || '').trim().replace(/https:\/\/script\.google\.com\/a\/macros\/[^/]+\/s\//, 'https://script.google.com/macros/s/'); }
+        function extractFolderId(v) { const s = String(v || '').trim(); const m = s.match(/\/folders\/([a-zA-Z0-9_-]+)/); return m ? m[1] : s; }
+        function extractDriveFileId(url) {
+            const s = String(url || '');
+            let m = s.match(/\/d\/([a-zA-Z0-9_-]{15,})/);
+            if (m) return m[1];
+            m = s.match(/[?&]id=([a-zA-Z0-9_-]{15,})/);
+            return m ? m[1] : '';
+        }
+        function getDisplayPhotoUrl(p, driveUrl = '') {
+            if (p && typeof p === 'object') {
+                if (p.localDataUrl) return p.localDataUrl;
+                const fid = p.driveFileId || extractDriveFileId(p.url) || extractDriveFileId(p.driveFileUrl);
+                if (fid && state.photoCache[fid]) return state.photoCache[fid];
+                if (p.url && p.url.startsWith('data:image')) return p.url;
+                if (fid) return `https://lh3.googleusercontent.com/d/${fid}=w1000`;
+                return p.url || '';
+            }
+            const raw = String(p || '');
+            if (raw.startsWith('data:image')) return raw;
+            const fid = extractDriveFileId(raw) || extractDriveFileId(driveUrl);
+            if (fid) return state.photoCache[fid] || `https://lh3.googleusercontent.com/d/${fid}=w1000`;
+            return raw;
+        }
+        function getNotePhotosList(memo) {
+            if (!memo) return [];
+            if (Array.isArray(memo.photos) && memo.photos.length > 0) return memo.photos;
+            return memo.photo ? [{ url: memo.photo, driveFileUrl: memo.driveFileUrl || '', driveFileId: extractDriveFileId(memo.photo) }] : [];
+        }
+        function getSiteColor(siteName) {
+            const found = state.sites.find(s => s.name === siteName);
+            return found ? found.color : '#0d9488';
+        }
+        function isOwnerAccount() {
+            return state.currentUser && state.currentUser.role === 'owner';
+        }
+        function getCurrentUserEmail() {
+            return String(state.currentUser?.email || '').trim().toLowerCase();
+        }
+        function getVisibleSites() {
+            if (isOwnerAccount()) return state.sites;
+            const myEmail = getCurrentUserEmail();
+            return state.sites.filter(s => {
+                const members = Array.isArray(s.members) ? s.members : [];
+                return members.some(e => String(e || '').trim().toLowerCase() === myEmail);
+            });
+        }
+        function getAccessibleMemos() {
+            const visibleNames = new Set(getVisibleSites().map(s => s.name));
+            return state.memos.filter(m => visibleNames.has(m.siteName));
+        }
+        function getFilteredMemos() {
+            const base = getAccessibleMemos();
+            return state.activeSiteFilter === 'ALL' ? base : base.filter(m => m.siteName === state.activeSiteFilter);
+        }
+        function getMyPersonalMemos() {
+            const myEmail = getCurrentUserEmail();
+            return state.personalMemos.filter(m => {
+                const owner = String(m.ownerEmail || '').trim().toLowerCase();
+                return !owner || owner === myEmail;
+            });
+        }
+
+        function buildDefaultSites() {
+            return [
+                { id: 'site_1', name: '內湖新建工程', color: '#0d9488', members: ['lin@gmail.com'] },
+                { id: 'site_2', name: '信義廠房裝修', color: '#6366f1', members: ['wang@gmail.com'] },
+                { id: 'site_3', name: '中和倉儲案', color: '#d97706', members: ['lin@gmail.com', 'wang@gmail.com'] }
+            ];
+        }
+
+        function populateRichSimulationData() {
+            state.sites = buildDefaultSites();
+            saveLocalSites();
+
+            const photo1 = createMockSitePhoto('內湖新建工程', '3F 樑柱鋼筋綁紮與模板支撐查驗', '#0d9488', 0);
+            const photo2 = createMockSitePhoto('信義廠房裝修', 'A 區機電消防管線與輕鋼架吊頂', '#6366f1', 1);
+            const photo3 = createMockSitePhoto('中和倉儲案', '卸貨碼頭地坪灌漿養護進度', '#d97706', 0);
+
+            const dMinus3 = offsetDateStr(nowObj, -3);
+            const dMinus1 = offsetDateStr(nowObj, -1);
+            const dPlus1 = offsetDateStr(nowObj, 1);
+            const dPlus3 = offsetDateStr(nowObj, 3);
+            const firstOfMonth = `${nowObj.getFullYear()}-${String(nowObj.getMonth() + 1).padStart(2, '0')}-15`;
+
+            state.memos = [
+                {
+                    id: 'sim_1', date: todayStr, time: '09:00', siteName: '內湖新建工程',
+                    title: '3F 鋼筋綁紮查驗與結構技師會勘',
+                    content: '主樑搭接長度符合圖說規範，保護層墊塊已補強完成，附上現場查驗照片備查。',
+                    status: '進行中', completedAt: '',
+                    createdBy: '林監工', createdByEmail: 'lin@gmail.com',
+                    updatedBy: '林監工', updatedByEmail: 'lin@gmail.com',
+                    photos: [{ url: photo1, localDataUrl: photo1, driveFileUrl: '', driveFileId: '' }],
+                    createdAt: Date.now() - 3600000, updatedAt: Date.now() - 1800000, _cloudSynced: false
+                },
+                {
+                    id: 'sim_2', date: todayStr, time: '14:00', siteName: '信義廠房裝修',
+                    title: '空調風管與消防灑水頭定位協調',
+                    content: '與機電廠商確認 B 棟無塵室上方維修孔位置，避免與燈具衝突。',
+                    status: '待辦', completedAt: '',
+                    createdBy: '王設計師', createdByEmail: 'wang@gmail.com',
+                    updatedBy: '王設計師', updatedByEmail: 'wang@gmail.com',
+                    photos: [{ url: photo2, localDataUrl: photo2, driveFileUrl: '', driveFileId: '' }],
+                    createdAt: Date.now() - 2400000, updatedAt: Date.now() - 1200000, _cloudSynced: false
+                },
+                {
+                    id: 'sim_3', date: todayStr, time: '16:30', siteName: '中和倉儲案',
+                    title: '大門電動捲門材料進場點收',
+                    content: '確認防風型捲門軌道配件與馬達規格無誤，暫置於一樓乾燥儲放區。',
+                    status: '已完成', completedAt: `${todayStr} 16:45`,
+                    createdBy: '主帳號（管理者）', createdByEmail: 'owner@gmail.com',
+                    updatedBy: '主帳號（管理者）', updatedByEmail: 'owner@gmail.com',
+                    photos: [],
+                    createdAt: Date.now() - 1000000, updatedAt: Date.now() - 600000, _cloudSynced: false
+                },
+                {
+                    id: 'sim_4', date: dMinus1, time: '10:30', siteName: '中和倉儲案',
+                    title: '卸貨碼頭高壓混凝土地坪灌漿',
+                    content: '完成 240 坪整體粉光作業，已鋪設養護帆布並拉設警示線。',
+                    status: '已完成', completedAt: `${dMinus1} 17:20`,
+                    createdBy: '林監工', createdByEmail: 'lin@gmail.com',
+                    updatedBy: '林監工', updatedByEmail: 'lin@gmail.com',
+                    photos: [{ url: photo3, localDataUrl: photo3, driveFileUrl: '', driveFileId: '' }],
+                    createdAt: Date.now() - 86400000, updatedAt: Date.now() - 80000000, _cloudSynced: false
+                },
+                {
+                    id: 'sim_5', date: dMinus3, time: '13:30', siteName: '信義廠房裝修',
+                    title: '隔間輕鋼架立柱放樣複測',
+                    content: '業主微調會議室門片開向，現場已重新彈墨線標示。',
+                    status: '已完成', completedAt: `${dMinus3} 15:50`,
+                    createdBy: '王設計師', createdByEmail: 'wang@gmail.com',
+                    updatedBy: '王設計師', updatedByEmail: 'wang@gmail.com',
+                    photos: [],
+                    createdAt: Date.now() - 250000000, updatedAt: Date.now() - 240000000, _cloudSynced: false
+                },
+                {
+                    id: 'sim_6', date: dPlus1, time: '08:30', siteName: '內湖新建工程',
+                    title: '預拌混凝土車壓送排程與交管申請',
+                    content: '預計出動 12 車次，請警衛協助引導巷口臨時交通維持。',
+                    status: '待辦', completedAt: '',
+                    createdBy: '主帳號（管理者）', createdByEmail: 'owner@gmail.com',
+                    updatedBy: '主帳號（管理者）', updatedByEmail: 'owner@gmail.com',
+                    photos: [],
+                    createdAt: Date.now(), updatedAt: Date.now(), _cloudSynced: false
+                },
+                {
+                    id: 'sim_7', date: dPlus3, time: '15:00', siteName: '中和倉儲案',
+                    title: '消防安檢初勘與排煙測試',
+                    content: '請機電班提前測試緊急發電機連動切換開關。',
+                    status: '待辦', completedAt: '',
+                    createdBy: '林監工', createdByEmail: 'lin@gmail.com',
+                    updatedBy: '王設計師', updatedByEmail: 'wang@gmail.com',
+                    photos: [],
+                    createdAt: Date.now(), updatedAt: Date.now(), _cloudSynced: false
+                },
+                {
+                    id: 'sim_8', date: firstOfMonth, time: '11:00', siteName: '內湖新建工程',
+                    title: '月度工安衛巡檢與防護具盤點',
+                    content: '全體入場人員安全帽頤帶、背負式安全帶抽查合格。',
+                    status: '已完成', completedAt: `${firstOfMonth} 12:10`,
+                    createdBy: '主帳號（管理者）', createdByEmail: 'owner@gmail.com',
+                    updatedBy: '主帳號（管理者）', updatedByEmail: 'owner@gmail.com',
+                    photos: [],
+                    createdAt: Date.now() - 500000000, updatedAt: Date.now() - 500000000, _cloudSynced: false
+                }
+            ];
+            saveLocalMemos();
+
+            state.personalMemos = [
+                {
+                    id: 'psim_1', date: todayStr, time: '12:30', category: '私人',
+                    title: '與會計師核對本季工程請款發票',
+                    content: '記得攜帶內湖案第二期估驗單正本與公司大小章。',
+                    status: '待辦', completedAt: '',
+                    ownerEmail: 'owner@gmail.com', photos: [],
+                    createdAt: Date.now(), updatedAt: Date.now()
+                },
+                {
+                    id: 'psim_2', date: dPlus1, time: '18:30', category: '家庭',
+                    title: '預約車輛定期保養與換輪胎',
+                    content: '里程滿兩萬公里保養，順便檢查煞車來令片。',
+                    status: '進行中', completedAt: '',
+                    ownerEmail: 'owner@gmail.com', photos: [],
+                    createdAt: Date.now(), updatedAt: Date.now()
+                },
+                {
+                    id: 'psim_3', date: todayStr, time: '18:00', category: '私人',
+                    title: '整理監工日誌與明日工班出工表',
+                    content: '林監工個人備忘紀錄（切換身分時僅林監工本人可見）。',
+                    status: '待辦', completedAt: '',
+                    ownerEmail: 'lin@gmail.com', photos: [],
+                    createdAt: Date.now(), updatedAt: Date.now()
+                }
+            ];
+            saveLocalPersonalMemos();
+        }
+
+        function loadLocalData() {
+            try { state.sites = JSON.parse(localStorage.getItem(LOCAL_SITES_KEY) || '[]'); } catch (e) { state.sites = []; }
+            try { state.memos = JSON.parse(localStorage.getItem(LOCAL_STORAGE_KEY) || '[]'); } catch (e) { state.memos = []; }
+            try { state.personalMemos = JSON.parse(localStorage.getItem(LOCAL_PERSONAL_KEY) || '[]'); } catch (e) { state.personalMemos = []; }
+            try {
+                const u = JSON.parse(localStorage.getItem(LOCAL_USER_KEY) || 'null');
+                if (u && u.name) state.currentUser = u;
+            } catch (e) {}
+
+            if (!Array.isArray(state.sites) || state.sites.length === 0 || !Array.isArray(state.memos) || state.memos.length === 0) {
+                populateRichSimulationData();
+            } else {
+                state.sites.forEach((s, idx) => {
+                    if (!Array.isArray(s.members)) {
+                        s.members = idx === 0 ? ['lin@gmail.com'] : idx === 1 ? ['wang@gmail.com'] : ['lin@gmail.com', 'wang@gmail.com'];
+                    }
+                });
+            }
+        }
+
+        function saveLocalSites() { try { localStorage.setItem(LOCAL_SITES_KEY, JSON.stringify(state.sites)); } catch (e) {} }
+        function saveLocalMemos() { try { localStorage.setItem(LOCAL_STORAGE_KEY, JSON.stringify(state.memos)); } catch (e) {} }
+        function saveLocalPersonalMemos() { try { localStorage.setItem(LOCAL_PERSONAL_KEY, JSON.stringify(state.personalMemos)); } catch (e) {} }
+        function saveLocalUser() { try { localStorage.setItem(LOCAL_USER_KEY, JSON.stringify(state.currentUser)); } catch (e) {} }
+
+        function showToast(msg, type = 'info') {
+            const c = document.getElementById('toastContainer');
+            if (!c) return;
+            const el = document.createElement('div');
+            const bg = type === 'success' ? 'bg-emerald-700 text-white' : type === 'error' ? 'bg-rose-600 text-white' : 'bg-slate-800 text-white';
+            el.className = `${bg} px-4 py-2.5 rounded-xl text-xs sm:text-sm font-medium shadow-lg transition-all duration-300 opacity-0 translate-y-2 text-center`;
+            el.textContent = msg;
+            c.appendChild(el);
+            requestAnimationFrame(() => el.classList.remove('opacity-0', 'translate-y-2'));
+            setTimeout(() => { el.classList.add('opacity-0', 'translate-y-2'); setTimeout(() => el.remove(), 300); }, 2800);
+        }
+
+        function copyTextFallback(text) {
+            const ta = document.createElement('textarea');
+            ta.value = text; ta.style.position = 'fixed'; ta.style.opacity = '0';
+            document.body.appendChild(ta); ta.select();
+            try { document.execCommand('copy'); showToast('已複製到剪貼簿', 'success'); } catch (e) { showToast('複製失敗', 'error'); }
+            document.body.removeChild(ta);
+        }
+
+        function compressImageFile(file, maxWidth = 1280, quality = 0.78) {
+            return new Promise((resolve, reject) => {
+                const reader = new FileReader();
+                reader.onload = ev => {
+                    const img = new Image();
+                    img.onload = () => {
+                        let w = img.width, h = img.height;
+                        if (w > maxWidth) { h = Math.round((h * maxWidth) / w); w = maxWidth; }
+                        const canvas = document.createElement('canvas');
+                        canvas.width = w; canvas.height = h;
+                        const ctx = canvas.getContext('2d');
+                        ctx.fillStyle = '#fff'; ctx.fillRect(0, 0, w, h); ctx.drawImage(img, 0, 0, w, h);
+                        resolve(canvas.toDataURL('image/jpeg', quality));
+                    };
+                    img.onerror = () => reject(new Error('圖片解析失敗'));
+                    img.src = ev.target.result;
+                };
+                reader.onerror = () => reject(new Error('讀取失敗'));
+                reader.readAsDataURL(file);
+            });
+        }
+
+        // ==========================================
+        // 3. Google Apps Script 雲端同步引擎（含未連線模擬動畫）
+        // ==========================================
+        function updateSyncStatusUI(status, customText) {
+            const dot = document.getElementById('syncDot');
+            const text = document.getElementById('syncText');
+            const hBtn = document.getElementById('btnHeaderDriveFolder');
+            const topBtn = document.getElementById('btnHeaderDriveFolderTop');
+            const pBanner = document.getElementById('photoCloudBanner');
+            const pText = document.getElementById('photoCloudBannerText');
+            if (status === 'connected') {
+                dot.className = 'w-2 h-2 rounded-full bg-emerald-500 shrink-0';
+                text.textContent = customText || `已同步主要者雲端 (${String(new Date().getHours()).padStart(2, '0')}:${String(new Date().getMinutes()).padStart(2, '0')})`;
+                if (state.driveFolderUrl && hBtn) { hBtn.href = state.driveFolderUrl; hBtn.classList.remove('hidden'); hBtn.classList.add('inline-flex'); }
+                if (state.driveFolderUrl && topBtn) { topBtn.href = state.driveFolderUrl; }
+                if (pBanner && pText) { pBanner.className = 'mb-2.5 px-3 py-2 rounded-xl text-xs flex items-center justify-between gap-2 bg-emerald-50 border border-emerald-200/80 text-emerald-800'; pText.textContent = '已連線主要者雲端，拍照儲存將自動上傳至雲端資料夾'; }
+            } else if (status === 'syncing') {
+                dot.className = 'w-2 h-2 rounded-full bg-amber-500 animate-pulse shrink-0';
+                text.textContent = customText || '正在同步主要者雲端...';
+            } else if (status === 'error') {
+                dot.className = 'w-2 h-2 rounded-full bg-rose-500 shrink-0';
+                text.textContent = customText || '雲端連線異常（暫存本機）';
+            } else {
+                dot.className = 'w-2 h-2 rounded-full bg-blue-500 shrink-0';
+                text.textContent = customText || '預覽模擬模式（本機互動預覽中）';
+            }
+        }
+
+        async function callGasApi(payload) {
+            if (!state.gasUrl) return null;
+            const res = await fetch(state.gasUrl, {
+                method: 'POST',
+                headers: { 'Content-Type': 'text/plain;charset=utf-8' },
+                body: JSON.stringify(Object.assign({}, payload, { token: state.gasToken || '', folderId: state.driveFolderId || '' }))
+            });
+            if (!res.ok) throw new Error(`HTTP ${res.status}`);
+            const json = await res.json();
+            if (json && json.status === 'error') throw new Error(json.message || 'API 錯誤');
+            return json;
+        }
+
+        async function syncFromCloud(showFeedback = false) {
+            if (state.isSyncingNow) return false;
+            const icon = document.getElementById('quickSyncIcon');
+
+            // 若未設定 GAS URL，提供流暢的模擬雲端同步動畫回饋
+            if (!hasCloudChannel()) {
+                state.isSyncingNow = true;
+                if (icon) icon.classList.add('animate-spin');
+                updateSyncStatusUI('syncing', '模擬雲端雙向同步檢查中...');
+                await new Promise(r => setTimeout(r, 650));
+                state.isSyncingNow = false;
+                if (icon) icon.classList.remove('animate-spin');
+                const timeTag = `${String(new Date().getHours()).padStart(2, '0')}:${String(new Date().getMinutes()).padStart(2, '0')}`;
+                updateSyncStatusUI('local', `預覽模擬模式（本機已同步 ${timeTag}）`);
+                renderAll();
+                if (showFeedback) {
+                    showToast(`模擬同步完成！共 ${state.memos.length} 筆工地記事已更新於本機`, 'success');
+                }
+                return true;
+            }
+
+            state.isSyncingNow = true;
+            if (icon) icon.classList.add('animate-spin');
+            updateSyncStatusUI('syncing');
+            try {
+                const res = await callGasApi({ action: 'syncAll' });
+                if (res && res.status === 'ok') {
+                    if (Array.isArray(res.sites) && res.sites.length > 0) { state.sites = res.sites; saveLocalSites(); }
+                    if (Array.isArray(res.notes)) { state.memos = res.notes; saveLocalMemos(); }
+                    if (res.folderUrl) { state.driveFolderUrl = res.folderUrl; localStorage.setItem(DRIVE_FOLDER_URL_KEY, res.folderUrl); }
+                    if (res.folderId && !state.driveFolderId) { state.driveFolderId = res.folderId; localStorage.setItem(DRIVE_FOLDER_ID_KEY, res.folderId); }
+                    updateSyncStatusUI('connected');
+                    renderAll();
+                    if (showFeedback) showToast('已與主要者雲端資料夾同步！', 'success');
+                    return true;
+                }
+            } catch (err) {
+                updateSyncStatusUI('error');
+                if (showFeedback) showToast('同步失敗：' + err.message, 'error');
+            } finally {
+                state.isSyncingNow = false;
+                if (icon) icon.classList.remove('animate-spin');
+            }
+            return false;
+        }
+
+        async function pushMemoToCloud(memo) {
+            if (!hasCloudChannel() || !memo) return;
+            try { await callGasApi({ action: 'saveNote', note: memo }); updateSyncStatusUI('connected'); } catch (e) { updateSyncStatusUI('error'); }
+        }
+        async function deleteMemoFromCloud(id) {
+            if (!hasCloudChannel()) return;
+            try { await callGasApi({ action: 'deleteNote', id }); updateSyncStatusUI('connected'); } catch (e) {}
+        }
+        async function pushSitesToCloud() {
+            if (!hasCloudChannel()) return;
+            try { await callGasApi({ action: 'saveSites', sites: state.sites }); updateSyncStatusUI('connected'); } catch (e) {}
+        }
+        function showCloudExportCard(fileName, fileUrl, folderUrl) {
+            document.getElementById('floatingExportFileName').textContent = fileName;
+            document.getElementById('floatingExportFileLink').href = fileUrl || folderUrl || '#';
+            document.getElementById('floatingExportFolderLink').href = folderUrl || state.driveFolderUrl || '#';
+            document.getElementById('cloudExportFloatingCard').classList.remove('hidden');
+        }
+        function generateGasScriptCode(token) {
+            const safeToken = String(token || '').replace(/'/g, "\\'");
+            return `// 工作月曆｜多工地共用雲端同步 Apps Script 後端（照片自動轉存雲端硬碟增強版）\nconst ACCESS_TOKEN = '${safeToken}';\nconst NOTE_SHEET = '記事資料庫';\nconst SITES_KEY = 'SHARED_SITES_JSON';\nconst FOLDER_NAME = '工作月曆_共用照片與報表';\nfunction doPost(e){try{const d=JSON.parse(e.postData.contents||'{}');if(ACCESS_TOKEN&&String(d.token||'')!==ACCESS_TOKEN)return json({status:'error',message:'存取密碼錯誤'});const ss=SpreadsheetApp.getActiveSpreadsheet();const folder=getFolder(d.folderId);const act=d.action||'syncAll';if(act==='syncAll'){return json({status:'ok',sites:getSites(),notes:readSheetNotes(ss,NOTE_SHEET),folderId:folder.getId(),folderUrl:folder.getUrl()});}if(act==='saveSites'){PropertiesService.getScriptProperties().setProperty(SITES_KEY,JSON.stringify(d.sites||[]));return json({status:'ok'});}if(act==='saveNote'){return json(upsertNote(ss,folder,d.note||{}));}if(act==='deleteNote'){delNote(ss,d.id);return json({status:'ok'});}if(act==='uploadBinaryFile'){const b=Utilities.newBlob(Utilities.base64Decode(d.base64Data||''),d.mimeType||'application/octet-stream',d.fileName||'file');const f=folder.createFile(b);return json({status:'ok',fileName:f.getName(),fileUrl:f.getUrl(),folderUrl:folder.getUrl()});}if(act==='exportReportPdf'){const f=folder.createFile(Utilities.newBlob(String(d.html||''),'text/html','r.html').getAs('application/pdf').setName(d.fileName||'cal.pdf'));return json({status:'ok',fileName:f.getName(),fileUrl:f.getUrl(),folderUrl:folder.getUrl()});}return json({status:'error',message:'未知指令'});}catch(err){return json({status:'error',message:err.toString()});}}\nfunction json(o){return ContentService.createTextOutput(JSON.stringify(o)).setMimeType(ContentService.MimeType.JSON);}\nfunction getFolder(id){if(id){try{return DriveApp.getFolderById(id);}catch(e){}}const it=DriveApp.getFoldersByName(FOLDER_NAME);return it.hasNext()?it.next():DriveApp.createFolder(FOLDER_NAME);}\nfunction getSites(){try{return JSON.parse(PropertiesService.getScriptProperties().getProperty(SITES_KEY)||'[]');}catch(e){return[];}}\nfunction getSheet(ss,name){let s=ss.getSheetByName(name);if(!s){s=ss.insertSheet(name);s.appendRow(['ID','日期','時間','工地案名','標題','內容','狀態','編輯者','信箱','完成時間','照片JSON']);}return s;}\nfunction readSheetNotes(ss,name){const s=getSheet(ss,name);if(s.getLastRow()<2)return[];return s.getRange(2,1,s.getLastRow()-1,11).getValues().filter(r=>r[0]).map(r=>{let ps=[];try{if(r[10])ps=JSON.parse(String(r[10]));}catch(e){}return{id:String(r[0]),date:String(r[1]),time:String(r[2]||''),siteName:String(r[3]||''),title:String(r[4]||''),content:String(r[5]||''),status:String(r[6]||'待辦'),updatedBy:String(r[7]||''),updatedByEmail:String(r[8]||''),completedAt:String(r[9]||''),photos:ps};});}\nfunction savePhotosToDrive(folder,note){const raw=Array.isArray(note.photos)?note.photos:[];return raw.map((p,idx)=>{const u=String(p.localDataUrl||p.url||'');if(u.indexOf('data:image')===0){const parts=u.split(',');const mime=(parts[0].match(/:(.*?);/)||[])[1]||'image/jpeg';const blob=Utilities.newBlob(Utilities.base64Decode(parts[1]),mime,(note.date||'photo')+'_'+(note.id||'')+'_'+idx+'.jpg');const f=folder.createFile(blob);f.setSharing(DriveApp.Access.ANYONE_WITH_LINK,DriveApp.Permission.VIEW);return{driveFileId:f.getId(),driveFileUrl:f.getUrl(),url:'https://lh3.googleusercontent.com/d/'+f.getId()+'=w1000'};}return{driveFileId:p.driveFileId||'',driveFileUrl:p.driveFileUrl||'',url:p.url||''};});}\nfunction upsertNote(ss,folder,n){const s=getSheet(ss,NOTE_SHEET);const cloudPhotos=savePhotosToDrive(folder,n);const row=[n.id,n.date||'',n.time||'',n.siteName||'',n.title||'',n.content||'',n.status||'待辦',n.updatedBy||'',n.updatedByEmail||'',n.completedAt||'',JSON.stringify(cloudPhotos)];if(s.getLastRow()>=2){const ids=s.getRange(2,1,s.getLastRow()-1,1).getValues();for(let i=0;i<ids.length;i++){if(String(ids[i][0])===String(n.id)){s.getRange(i+2,1,1,11).setValues([row]);return{status:'ok',photos:cloudPhotos};}}}s.appendRow(row);return{status:'ok',photos:cloudPhotos};}\nfunction delNote(ss,id){const s=getSheet(ss,NOTE_SHEET);if(s.getLastRow()<2)return;const ids=s.getRange(2,1,s.getLastRow()-1,1).getValues();for(let i=ids.length-1;i>=0;i--){if(String(ids[i][0])===String(id))s.deleteRow(i+2);}}`;
+        }
+
+        // ==========================================
+        // 4. 介面渲染（月曆、個人記事、工地篩選、綜合查詢）
+        // ==========================================
+        function initYearMonthSelectors() {
+            const base = nowObj.getFullYear();
+            let yHtml = '', mHtml = '';
+            for (let y = base - 5; y <= base + 5; y++) yHtml += `<option value="${y}">${y} 年</option>`;
+            for (let m = 0; m < 12; m++) mHtml += `<option value="${m}">${m + 1} 月</option>`;
+            ['selectYear', 'selectPersonalYear'].forEach(id => { const el = document.getElementById(id); if (el) el.innerHTML = yHtml; });
+            ['selectMonth', 'selectPersonalMonth'].forEach(id => { const el = document.getElementById(id); if (el) el.innerHTML = mHtml; });
+        }
+
+        function renderUserUI() {
+            const nameEl = document.getElementById('headerUserName');
+            const avEl = document.getElementById('headerUserAvatar');
+            if (nameEl) nameEl.textContent = state.currentUser?.name || '未登入';
+            if (avEl) avEl.textContent = (state.currentUser?.name || '主').slice(0, 1);
+            const vis = getVisibleSites();
+            if (state.activeSiteFilter !== 'ALL' && !vis.some(s => s.name === state.activeSiteFilter)) {
+                state.activeSiteFilter = 'ALL';
+            }
+        }
+
+        function renderSiteControls() {
+            const visibleSites = getVisibleSites();
+            const accessibleMemos = getAccessibleMemos();
+            const bar = document.getElementById('siteFilterBar');
+            if (bar) {
+                if (visibleSites.length === 0) {
+                    bar.innerHTML = `<span class="text-xs font-semibold text-amber-700 bg-amber-50 px-3 py-1 rounded-full border border-amber-200">此帳號尚未被指派任何工地，請由主帳號於「管理工地案名」加入您的信箱</span>`;
+                } else {
+                    const allBtn = `<button type="button" data-filter-site="ALL" class="px-3 py-1 rounded-full text-xs font-bold transition-all ${state.activeSiteFilter === 'ALL' ? 'bg-slate-900 text-white shadow-sm' : 'bg-slate-100 text-slate-600 hover:bg-slate-200'}">${isOwnerAccount() ? '全部工地' : '我的工地'} (${accessibleMemos.length})</button>`;
+                    const siteBtns = visibleSites.map(s => {
+                        const cnt = accessibleMemos.filter(m => m.siteName === s.name).length;
+                        const active = state.activeSiteFilter === s.name;
+                        return `<button type="button" data-filter-site="${escapeHTML(s.name)}" class="px-3 py-1 rounded-full text-xs font-bold flex items-center gap-1.5 transition-all ${active ? 'text-white shadow-sm' : 'bg-slate-50 text-slate-700 border border-slate-200 hover:bg-slate-100'}" style="${active ? `background:${escapeHTML(s.color)};` : ''}"><span class="w-2 h-2 rounded-full" style="background:${active ? '#ffffff' : escapeHTML(s.color)};"></span>${escapeHTML(s.name)} (${cnt})</button>`;
+                    }).join('');
+                    bar.innerHTML = allBtn + siteBtns;
+                }
+            }
+            const qs = document.getElementById('quickSiteSelect');
+            if (qs) {
+                const prev = qs.value;
+                qs.innerHTML = visibleSites.length > 0
+                    ? visibleSites.map(s => `<option value="${escapeHTML(s.name)}">${escapeHTML(s.name)}</option>`).join('')
+                    : '<option value="">（無權限工地）</option>';
+                if (state.activeSiteFilter !== 'ALL' && visibleSites.some(s => s.name === state.activeSiteFilter)) qs.value = state.activeSiteFilter;
+                else if (prev && visibleSites.some(s => s.name === prev)) qs.value = prev;
+            }
+            const ss = document.getElementById('searchSite');
+            if (ss) {
+                const prev = ss.value;
+                ss.innerHTML = `<option value="ALL">${isOwnerAccount() ? '全部工地' : '我的工地'}</option>` + visibleSites.map(s => `<option value="${escapeHTML(s.name)}">${escapeHTML(s.name)}</option>`).join('');
+                ss.value = (prev === 'ALL' || visibleSites.some(s => s.name === prev)) ? prev : 'ALL';
+            }
+        }
+
+        function renderSitesManageList() {
+            const list = document.getElementById('sitesManageList');
+            if (!list) return;
+            list.innerHTML = state.sites.map((s, idx) => `
+                <div class="p-3 rounded-xl bg-slate-50 border border-slate-200 space-y-2" data-site-row-idx="${idx}">
+                    <div class="flex items-center justify-between gap-2">
+                        <div class="flex items-center gap-2 flex-1 min-w-0">
+                            <input type="color" data-site-color-idx="${idx}" value="${escapeHTML(s.color)}" class="w-8 h-8 rounded-lg border border-slate-200 cursor-pointer shrink-0">
+                            <input type="text" data-site-name-idx="${idx}" value="${escapeHTML(s.name)}" class="flex-1 min-w-0 px-2.5 py-1 rounded-lg text-sm font-bold text-slate-800 bg-white border border-slate-200 focus:outline-none focus:ring-2 focus:ring-teal-500/30">
+                        </div>
+                        <button type="button" data-del-site-idx="${idx}" class="px-2.5 py-1 rounded-lg text-xs font-semibold text-rose-600 hover:bg-rose-50 shrink-0">刪除</button>
+                    </div>
+                    <div>
+                        <label class="block text-[11px] font-semibold text-slate-500 mb-1">指派成員信箱（多個請用逗號分隔，主帳號預設可看全部）</label>
+                        <input type="text" data-site-members-idx="${idx}" value="${escapeHTML((s.members || []).join(', '))}" placeholder="例如：lin@gmail.com, wang@gmail.com" class="w-full px-2.5 py-1.5 rounded-lg text-xs bg-white border border-slate-200 focus:outline-none focus:ring-2 focus:ring-teal-500/30">
+                    </div>
+                </div>
+            `).join('');
+        }
+
+        // 將「管理工地案名」彈窗內所有輸入框最新值一次寫回 state.sites（不需先點開別處失焦）
+        function commitSitesModalInputsToState() {
+            const rows = document.querySelectorAll('#sitesManageList [data-site-row-idx]');
+            rows.forEach(row => {
+                const idx = Number(row.getAttribute('data-site-row-idx'));
+                const site = state.sites[idx];
+                if (!site) return;
+                const colorInput = row.querySelector('[data-site-color-idx]');
+                const nameInput = row.querySelector('[data-site-name-idx]');
+                const membersInput = row.querySelector('[data-site-members-idx]');
+
+                if (colorInput && colorInput.value) site.color = colorInput.value;
+                if (nameInput) {
+                    const newName = nameInput.value.trim();
+                    if (newName && newName !== site.name) {
+                        const oldName = site.name;
+                        site.name = newName;
+                        // 同步更新既有記事的工地名稱與當前篩選器
+                        state.memos.forEach(m => { if (m.siteName === oldName) m.siteName = newName; });
+                        if (state.activeSiteFilter === oldName) state.activeSiteFilter = newName;
+                        saveLocalMemos();
+                    }
+                }
+                if (membersInput) {
+                    site.members = String(membersInput.value || '')
+                        .split(/[,，;；\s]+/)
+                        .map(s => s.trim().toLowerCase())
+                        .filter(Boolean);
+                }
+            });
+            saveLocalSites();
+            pushSitesToCloud();
+        }
+
+        // 動態產生「登入 / 切換共用成員身分」內的快速角色按鈕，即時顯示每位成員目前被指派的工地！
+        const KNOWN_MEMBER_PROFILES = {
+            'lin@gmail.com': { name: '林監工', icon: '👷', badgeClass: 'bg-indigo-50 text-indigo-800 border-indigo-200 hover:bg-indigo-100' },
+            'wang@gmail.com': { name: '王設計師', icon: '📐', badgeClass: 'bg-amber-50 text-amber-800 border-amber-200 hover:bg-amber-100' },
+            'hsieh@gmail.com': { name: '謝工程師', icon: '🧑‍🔧', badgeClass: 'bg-emerald-50 text-emerald-800 border-emerald-200 hover:bg-emerald-100' }
+        };
+
+        function renderQuickLoginButtons() {
+            const container = document.getElementById('quickLoginButtonsContainer');
+            if (!container) return;
+
+            // 收集預設常見成員與所有工地中新指派的自訂信箱（例如 hsieh@gmail.com 或其他信箱）
+            const emailSet = new Set(['lin@gmail.com', 'wang@gmail.com']);
+            state.sites.forEach(s => {
+                (s.members || []).forEach(em => {
+                    const clean = String(em || '').trim().toLowerCase();
+                    if (clean && clean !== 'owner@gmail.com') emailSet.add(clean);
+                });
+            });
+
+            const currentEmail = getCurrentUserEmail();
+            const ownerActiveRing = isOwnerAccount() ? 'ring-2 ring-teal-500 ring-offset-1' : '';
+            const ownerPayload = JSON.stringify({ name: '主帳號（管理者）', email: 'owner@gmail.com', role: 'owner' });
+
+            let html = `<button type="button" data-quick-login='${escapeHTML(ownerPayload)}' class="px-2.5 py-1.5 rounded-lg text-xs font-semibold bg-teal-50 text-teal-800 border border-teal-200 hover:bg-teal-100 transition-all ${ownerActiveRing}">👑 主帳號（看全部 ${state.sites.length} 個工地）</button>`;
+
+            Array.from(emailSet).forEach(email => {
+                const assignedSites = state.sites
+                    .filter(s => (s.members || []).some(m => String(m || '').trim().toLowerCase() === email))
+                    .map(s => s.name);
+
+                const profile = KNOWN_MEMBER_PROFILES[email];
+                const localPrefix = email.split('@')[0] || email;
+                const displayName = profile ? profile.name : `${localPrefix}`;
+                const icon = profile ? profile.icon : '👤';
+                const badgeClass = profile ? profile.badgeClass : 'bg-purple-50 text-purple-800 border-purple-200 hover:bg-purple-100';
+                const siteDesc = assignedSites.length > 0 ? assignedSites.join('＋') : '目前無指派工地';
+                const isDefaultTwo = (email === 'lin@gmail.com' || email === 'wang@gmail.com');
+                const emailHint = isDefaultTwo ? '' : ` ${email}`;
+                const activeRing = (!isOwnerAccount() && currentEmail === email) ? 'ring-2 ring-indigo-500 ring-offset-1' : '';
+                const payload = JSON.stringify({ name: displayName, email, role: 'member' });
+
+                html += `<button type="button" data-quick-login='${escapeHTML(payload)}' class="px-2.5 py-1.5 rounded-lg text-xs font-semibold border transition-all ${badgeClass} ${activeRing}">${icon} ${escapeHTML(displayName)}${escapeHTML(emailHint)}（${escapeHTML(siteDesc)}）</button>`;
+            });
+
+            container.innerHTML = html;
+        }
+
+        function renderCalendar() {
+            const year = state.currentYear, month = state.currentMonth;
+            document.getElementById('selectYear').value = String(year);
+            document.getElementById('selectMonth').value = String(month);
+            const filtered = getFilteredMemos();
+            const prefix = `${year}-${String(month + 1).padStart(2, '0')}`;
+            document.getElementById('monthSummaryBadge').textContent = `本月 ${filtered.filter(m => String(m.date || '').startsWith(prefix)).length} 筆`;
+            const byDate = {};
+            filtered.forEach(m => { if (!byDate[m.date]) byDate[m.date] = []; byDate[m.date].push(m); });
+            const start = new Date(year, month, 1 - new Date(year, month, 1).getDay());
+            let html = '';
+            for (let i = 0; i < 42; i++) {
+                const cd = new Date(start.getFullYear(), start.getMonth(), start.getDate() + i);
+                const ds = formatDateStr(cd);
+                const inM = cd.getMonth() === month;
+                const isToday = ds === todayStr;
+                const isSel = ds === state.selectedDate;
+                const hol = getTwHolidayName(ds);
+                const list = (byDate[ds] || []).slice().sort((a, b) => (a.time || '99:99').localeCompare(b.time || '99:99'));
+                let bg = inM ? 'bg-white hover:bg-indigo-50/40' : 'bg-slate-50/70 text-slate-400';
+                if (hol && inM && !isSel) bg = 'bg-rose-50/35 hover:bg-rose-50/70';
+                if (isSel) bg = 'bg-indigo-50/70 ring-2 ring-inset ring-indigo-500';
+                const numColor = (cd.getDay() === 0 || hol) ? (inM ? 'text-rose-600' : 'text-rose-400') : cd.getDay() === 6 ? (inM ? 'text-blue-600' : 'text-blue-400') : (inM ? 'text-slate-800' : 'text-slate-400');
+                const numBadge = isToday ? `<span class="w-6 h-6 rounded-full bg-indigo-600 text-white font-bold flex items-center justify-center text-xs">${cd.getDate()}</span>` : `<span class="text-sm font-bold ${numColor}">${cd.getDate()}</span>`;
+                const itemsHtml = list.slice(0, 4).map(m => {
+                    const col = getSiteColor(m.siteName);
+                    const hasPh = getNotePhotosList(m).length > 0 ? '📷 ' : '';
+                    return `<div class="px-1.5 py-0.5 rounded text-[11px] font-medium truncate text-white ${m.status === '已完成' ? 'opacity-55 line-through' : ''}" style="background:${escapeHTML(col)};">${escapeHTML(hasPh + (m.time ? m.time + ' ' : '') + m.title)}</div>`;
+                }).join('');
+                html += `<div data-cal-date="${ds}" class="min-h-[115px] sm:min-h-[155px] p-2 cursor-pointer transition-colors flex flex-col justify-between ${bg}"><div class="flex items-center justify-between gap-1 mb-1">${numBadge}${hol ? `<span class="px-1 py-0.5 rounded text-[10px] font-bold bg-rose-100 text-rose-700 truncate">${escapeHTML(hol)}</span>` : ''}</div><div class="space-y-1 flex-1 overflow-hidden">${itemsHtml}${list.length > 4 ? `<div class="text-[10px] font-bold text-indigo-600 pl-1">+${list.length - 4} 筆</div>` : ''}</div></div>`;
+            }
+            document.getElementById('calendarGrid').innerHTML = html;
+        }
+
+        function renderDailyPanel() {
+            const ds = state.selectedDate, d = parseDateStr(ds), hol = getTwHolidayName(ds);
+            const list = getFilteredMemos().filter(m => m.date === ds).sort((a, b) => (a.time || '99:99').localeCompare(b.time || '99:99'));
+            document.getElementById('selectedDateTitle').textContent = `${d.getFullYear()}年${d.getMonth() + 1}月${d.getDate()}日`;
+            document.getElementById('selectedDateTodayBadge').classList.toggle('hidden', ds !== todayStr);
+            const hb = document.getElementById('selectedDateHolidayBadge');
+            hb.classList.toggle('hidden', !hol); hb.textContent = hol;
+            document.getElementById('selectedDateSubtitle').textContent = `${WEEKDAYS[d.getDay()]}${state.activeSiteFilter !== 'ALL' ? ' • ' + state.activeSiteFilter : ''} • 共 ${list.length} 筆記事（點擊狀態標籤可快速切換進度）`;
+            const el = document.getElementById('dailyNotesList');
+            if (list.length === 0) { el.innerHTML = `<div class="col-span-full py-10 text-center text-sm text-slate-400">這一天還沒有工地記事，可直接於上方快速新增或點擊右上角拍照紀錄</div>`; return; }
+            el.innerHTML = list.map(m => {
+                const col = getSiteColor(m.siteName);
+                const sBadge = m.status === '已完成' ? 'bg-emerald-100 text-emerald-700 hover:bg-emerald-200' : m.status === '進行中' ? 'bg-blue-100 text-blue-700 hover:bg-blue-200' : 'bg-amber-100 text-amber-700 hover:bg-amber-200';
+                const photos = getNotePhotosList(m);
+                const pHtml = photos.length > 0 ? `<div class="grid ${photos.length === 1 ? 'grid-cols-1' : 'grid-cols-2'} gap-1.5 pt-1">${photos.map(p => `<img src="${escapeHTML(getDisplayPhotoUrl(p, p.driveFileUrl))}" alt="現場照片" data-lightbox-url="${escapeHTML(getDisplayPhotoUrl(p, p.driveFileUrl))}" data-lightbox-cap="${escapeHTML(m.date + ' [' + m.siteName + '] ' + m.title)}" data-lightbox-drive="${escapeHTML(p.driveFileUrl || '')}" class="w-full h-36 object-cover rounded-xl border border-slate-200 cursor-zoom-in hover:opacity-95 transition-opacity">`).join('')}</div>` : '';
+                const doneNote = (m.status === '已完成' && m.completedAt) ? `<div class="text-[11px] font-semibold text-emerald-700">✓ 完成於 ${escapeHTML(m.completedAt)}</div>` : '';
+                return `<div class="p-4 rounded-2xl border border-slate-200 bg-white shadow-sm hover:shadow-md transition-all flex flex-col justify-between gap-3" style="border-top:4px solid ${escapeHTML(col)};"><div class="space-y-2"><div class="flex items-start justify-between gap-2"><div class="flex items-center gap-1.5 flex-wrap"><span class="px-2 py-0.5 rounded-md text-[11px] font-bold text-white" style="background:${escapeHTML(col)};">${escapeHTML(m.siteName || '未分類')}</span><button type="button" title="點擊切換狀態（待辦 → 進行中 → 已完成）" data-toggle-status="${escapeHTML(m.id)}" class="px-2.5 py-0.5 rounded-full text-[11px] font-bold transition-colors ${sBadge}">${escapeHTML(m.status || '待辦')}</button>${m.time ? `<span class="text-xs font-semibold text-slate-600">${escapeHTML(m.time)}</span>` : ''}</div><div class="flex items-center gap-1 shrink-0"><button type="button" title="編輯" data-edit-memo="${escapeHTML(m.id)}" class="p-1.5 rounded-lg text-slate-400 hover:text-indigo-600 hover:bg-indigo-50">✎</button><button type="button" title="刪除" data-delete-memo="${escapeHTML(m.id)}" class="p-1.5 rounded-lg text-slate-400 hover:text-rose-600 hover:bg-rose-50">✕</button></div></div><h4 class="text-sm sm:text-base font-bold text-slate-900 ${m.status === '已完成' ? 'line-through text-slate-400' : ''}">${escapeHTML(m.title)}</h4>${m.content ? `<p class="text-xs text-slate-600 whitespace-pre-line leading-relaxed">${escapeHTML(m.content)}</p>` : ''}${doneNote}${pHtml}</div><div class="text-[11px] text-slate-400 border-t border-slate-100 pt-2">編輯者：<b class="text-slate-600">${escapeHTML(m.updatedBy || '未知')}</b>${m.updatedByEmail ? ` (${escapeHTML(m.updatedByEmail)})` : ''}</div></div>`;
+            }).join('');
+        }
+
+        function renderPersonalCalendar() {
+            const year = state.currentYear, month = state.currentMonth;
+            document.getElementById('selectPersonalYear').value = String(year);
+            document.getElementById('selectPersonalMonth').value = String(month);
+            const filtered = getMyPersonalMemos();
+            const prefix = `${year}-${String(month + 1).padStart(2, '0')}`;
+            document.getElementById('personalMonthSummaryBadge').textContent = `本月 ${filtered.filter(m => String(m.date || '').startsWith(prefix)).length} 筆`;
+            const byDate = {};
+            filtered.forEach(m => { if (!byDate[m.date]) byDate[m.date] = []; byDate[m.date].push(m); });
+            const start = new Date(year, month, 1 - new Date(year, month, 1).getDay());
+            let html = '';
+            for (let i = 0; i < 42; i++) {
+                const cd = new Date(start.getFullYear(), start.getMonth(), start.getDate() + i);
+                const ds = formatDateStr(cd);
+                const inM = cd.getMonth() === month;
+                const isToday = ds === todayStr;
+                const isSel = ds === state.selectedDate;
+                const hol = getTwHolidayName(ds);
+                const list = (byDate[ds] || []).slice().sort((a, b) => (a.time || '99:99').localeCompare(b.time || '99:99'));
+                let bg = inM ? 'bg-white hover:bg-purple-50/40' : 'bg-slate-50/70 text-slate-400';
+                if (isSel) bg = 'bg-purple-50/80 ring-2 ring-inset ring-purple-500';
+                const numColor = (cd.getDay() === 0 || hol) ? (inM ? 'text-rose-600' : 'text-rose-400') : cd.getDay() === 6 ? (inM ? 'text-blue-600' : 'text-blue-400') : (inM ? 'text-slate-700' : 'text-slate-400');
+                const numBadge = isToday ? `<span class="w-6 h-6 rounded-full bg-purple-600 text-white font-bold flex items-center justify-center text-xs">${cd.getDate()}</span>` : `<span class="text-sm font-bold ${numColor}">${cd.getDate()}</span>`;
+                const itemsHtml = list.slice(0, 4).map(m => `<div class="px-1.5 py-0.5 rounded text-[11px] font-medium truncate bg-purple-100 text-purple-900 ${m.status === '已完成' ? 'opacity-55 line-through' : ''}">${escapeHTML((m.time ? m.time + ' ' : '') + m.title)}</div>`).join('');
+                html += `<div data-personal-cal-date="${ds}" class="min-h-[115px] sm:min-h-[155px] p-2 cursor-pointer transition-colors flex flex-col justify-between ${bg}"><div class="flex items-center justify-between gap-1 mb-1">${numBadge}${hol ? `<span class="px-1 py-0.5 rounded text-[10px] font-bold bg-rose-100 text-rose-700 truncate">${escapeHTML(hol)}</span>` : ''}</div><div class="space-y-1 flex-1 overflow-hidden">${itemsHtml}${list.length > 4 ? `<div class="text-[10px] font-bold text-purple-600 pl-1">+${list.length - 4} 筆</div>` : ''}</div></div>`;
+            }
+            document.getElementById('personalCalendarGrid').innerHTML = html;
+        }
+
+        function renderPersonalDailyPanel() {
+            const ds = state.selectedDate, d = parseDateStr(ds), hol = getTwHolidayName(ds);
+            const list = getMyPersonalMemos().filter(m => m.date === ds).sort((a, b) => (a.time || '99:99').localeCompare(b.time || '99:99'));
+            document.getElementById('personalSelectedDateTitle').textContent = `${d.getFullYear()}年${d.getMonth() + 1}月${d.getDate()}日`;
+            document.getElementById('personalSelectedDateTodayBadge').classList.toggle('hidden', ds !== todayStr);
+            const hb = document.getElementById('personalSelectedDateHolidayBadge');
+            hb.classList.toggle('hidden', !hol); hb.textContent = hol;
+            document.getElementById('personalSelectedDateSubtitle').textContent = `${WEEKDAYS[d.getDay()]} • 目前帳號（${state.currentUser.name}）共 ${list.length} 筆私人記事`;
+            const el = document.getElementById('personalDailyNotesList');
+            if (list.length === 0) { el.innerHTML = `<div class="col-span-full py-10 text-center text-sm text-slate-400">這一天還沒有個人私人記事</div>`; return; }
+            el.innerHTML = list.map(m => {
+                const sBadge = m.status === '已完成' ? 'bg-emerald-100 text-emerald-700 hover:bg-emerald-200' : m.status === '進行中' ? 'bg-blue-100 text-blue-700 hover:bg-blue-200' : 'bg-amber-100 text-amber-700 hover:bg-amber-200';
+                const photos = getNotePhotosList(m);
+                const pHtml = photos.length > 0 ? `<div class="grid ${photos.length === 1 ? 'grid-cols-1' : 'grid-cols-2'} gap-1.5 pt-1">${photos.map(p => `<img src="${escapeHTML(getDisplayPhotoUrl(p))}" alt="個人記事照片" data-lightbox-url="${escapeHTML(getDisplayPhotoUrl(p))}" data-lightbox-cap="${escapeHTML(m.date + ' ' + m.title)}" class="w-full h-32 object-cover rounded-xl border border-purple-200 cursor-zoom-in">`).join('')}</div>` : '';
+                return `<div class="p-4 rounded-2xl border border-purple-200 bg-white shadow-sm flex flex-col gap-2" style="border-top:4px solid #9333ea;"><div class="flex items-start justify-between gap-2"><div class="flex items-center gap-1.5 flex-wrap"><span class="px-2 py-0.5 rounded-md text-[11px] font-bold bg-purple-100 text-purple-800">私人記事</span><button type="button" data-personal-toggle-status="${escapeHTML(m.id)}" class="px-2.5 py-0.5 rounded-full text-[11px] font-bold ${sBadge}">${escapeHTML(m.status || '待辦')}</button>${m.time ? `<span class="text-xs font-semibold text-slate-600">${escapeHTML(m.time)}</span>` : ''}</div><div class="flex items-center gap-1 shrink-0"><button type="button" data-personal-edit-memo="${escapeHTML(m.id)}" class="p-1.5 rounded-lg text-slate-400 hover:text-purple-600 hover:bg-purple-50">✎</button><button type="button" data-personal-delete-memo="${escapeHTML(m.id)}" class="p-1.5 rounded-lg text-slate-400 hover:text-rose-600 hover:bg-rose-50">✕</button></div></div><h4 class="text-sm sm:text-base font-bold text-slate-900 ${m.status === '已完成' ? 'line-through text-slate-400' : ''}">${escapeHTML(m.title)}</h4>${m.content ? `<p class="text-xs text-slate-600 whitespace-pre-line leading-relaxed">${escapeHTML(m.content)}</p>` : ''}${pHtml}</div>`;
+            }).join('');
+        }
+
+        function renderSearchView() {
+            const scope = document.getElementById('searchScope')?.value || 'ALL';
+            const site = document.getElementById('searchSite')?.value || 'ALL';
+            const kw = (document.getElementById('searchKeyword')?.value || '').trim().toLowerCase();
+            const status = document.getElementById('searchStatus')?.value || 'ALL';
+            const sd = document.getElementById('searchStartDate')?.value || '';
+            const ed = document.getElementById('searchEndDate')?.value || '';
+            const results = [];
+            if (scope === 'ALL' || scope === 'work') {
+                getAccessibleMemos().forEach(m => {
+                    if (site !== 'ALL' && m.siteName !== site) return;
+                    if (status !== 'ALL' && m.status !== status) return;
+                    if (sd && m.date < sd) return;
+                    if (ed && m.date > ed) return;
+                    if (kw && !`${m.title} ${m.content} ${m.siteName} ${m.updatedBy} ${m.updatedByEmail}`.toLowerCase().includes(kw)) return;
+                    results.push({ scope: 'work', date: m.date, time: m.time || '', tag: m.siteName || '工地共用', status: m.status, title: m.title, sub: m.content, editor: m.updatedBy || '' });
+                });
+            }
+            if (scope === 'ALL' || scope === 'personal') {
+                getMyPersonalMemos().forEach(m => {
+                    if (site !== 'ALL') return;
+                    if (status !== 'ALL' && m.status !== status) return;
+                    if (sd && m.date < sd) return;
+                    if (ed && m.date > ed) return;
+                    if (kw && !`${m.title} ${m.content} ${m.category}`.toLowerCase().includes(kw)) return;
+                    results.push({ scope: 'personal', date: m.date, time: m.time || '', tag: '個人私人記事', status: m.status, title: m.title, sub: m.content, editor: state.currentUser.name });
+                });
+            }
+            results.sort((a, b) => (b.date || '').localeCompare(a.date || '') || (a.time || '99:99').localeCompare(b.time || '99:99'));
+            document.getElementById('searchCountLabel').textContent = `共找到 ${results.length} 筆符合的資料`;
+            document.getElementById('searchResultsList').innerHTML = results.length === 0
+                ? `<div class="py-12 text-center text-sm text-slate-400">查無符合條件的記事</div>`
+                : results.map(r => `<div data-jump-date="${escapeHTML(r.date)}" data-jump-scope="${r.scope}" class="p-4 hover:bg-indigo-50/40 cursor-pointer flex items-center justify-between gap-4 transition-colors"><div class="min-w-0 flex-1 space-y-1"><div class="flex items-center gap-2 flex-wrap"><span class="px-2 py-0.5 rounded text-[11px] font-bold ${r.scope === 'personal' ? 'bg-purple-100 text-purple-800' : 'bg-teal-100 text-teal-800'}">${escapeHTML(r.tag)}</span><span class="text-xs font-bold text-indigo-600">${escapeHTML(r.date)} ${escapeHTML(r.time)}</span><span class="px-2 py-0.5 rounded-full text-[11px] font-semibold bg-slate-100 text-slate-700">${escapeHTML(r.status || '待辦')}</span>${r.editor ? `<span class="text-[11px] text-slate-400">編輯：${escapeHTML(r.editor)}</span>` : ''}</div><h4 class="text-sm font-bold text-slate-900 truncate">${escapeHTML(r.title)}</h4>${r.sub ? `<p class="text-xs text-slate-500 truncate">${escapeHTML(r.sub)}</p>` : ''}</div><span class="shrink-0 text-xs font-semibold text-indigo-600">前往檢視 →</span></div>`).join('');
+        }
+
+        function renderAll() {
+            renderUserUI();
+            renderSiteControls();
+            renderQuickLoginButtons();
+            renderCalendar();
+            renderDailyPanel();
+            renderPersonalCalendar();
+            renderPersonalDailyPanel();
+            if (state.viewMode === 'search') renderSearchView();
+        }
+
+        // ==========================================
+        // 5. 視圖切換與彈窗控制
+        // ==========================================
+        function closeModalById(id) {
+            const m = document.getElementById(id);
+            if (m) { m.classList.add('hidden'); m.classList.remove('flex'); }
+        }
+
+        function switchViewMode(mode) {
+            state.viewMode = mode;
+            const map = { calendar: 'calendarViewSection', personal: 'personalViewSection', search: 'searchViewSection' };
+            const btns = { calendar: 'btnModeCalendar', personal: 'btnModePersonal', search: 'btnModeSearch' };
+            Object.keys(map).forEach(k => {
+                document.getElementById(map[k])?.classList.toggle('hidden', k !== mode);
+                const b = document.getElementById(btns[k]);
+                if (b) b.className = k === mode
+                    ? 'px-3 py-1.5 rounded-lg text-xs font-semibold bg-white text-indigo-600 shadow-sm transition-all flex items-center gap-1 whitespace-nowrap'
+                    : 'px-3 py-1.5 rounded-lg text-xs font-medium text-slate-600 hover:text-slate-900 transition-all flex items-center gap-1 whitespace-nowrap';
+            });
+            renderAll();
+        }
+
+        function renderNoteModalPhotoGrid() {
+            const wrap = document.getElementById('photoPreviewWrapper');
+            const grid = document.getElementById('photoPreviewGrid');
+            const cnt = document.getElementById('photoPreviewCountText');
+            if (!state.tempPhotos || state.tempPhotos.length === 0) {
+                if (grid) grid.innerHTML = '';
+                if (wrap) wrap.classList.add('hidden');
+                return;
+            }
+            if (wrap) wrap.classList.remove('hidden');
+            if (cnt) cnt.textContent = `已選 ${state.tempPhotos.length} 張照片`;
+            if (grid) grid.innerHTML = state.tempPhotos.map((p, i) => `<div class="relative aspect-video rounded-xl overflow-hidden border border-slate-200 bg-slate-50"><img src="${escapeHTML(getDisplayPhotoUrl(p, p.driveFileUrl))}" alt="預覽縮圖" class="w-full h-full object-cover"><button type="button" data-remove-temp-photo="${i}" class="absolute top-1.5 right-1.5 w-6 h-6 rounded-full text-xs font-bold bg-slate-900/75 text-white hover:bg-rose-600">✕</button></div>`).join('');
+        }
+
+        function openNoteModal(editMemo = null, scope = 'work') {
+            state.editingScope = scope;
+            state.editingMemoId = editMemo ? editMemo.id : null;
+            const isPersonal = scope === 'personal';
+            const visibleSites = getVisibleSites();
+            if (!isPersonal && visibleSites.length === 0) {
+                showToast('此帳號尚未被指派任何工地，無法新增工地記事', 'error');
+                return;
+            }
+            document.getElementById('noteModalTitle').textContent = editMemo ? (isPersonal ? '編輯個人記事' : '編輯工作記事') : (isPersonal ? '新增個人記事' : '新增工作記事');
+            document.getElementById('labelNoteSite').textContent = '工地案名';
+            const siteWrap = document.getElementById('noteSiteFieldWrap');
+            const statusWrap = document.getElementById('noteStatusFieldWrap');
+            if (siteWrap) siteWrap.classList.toggle('hidden', isPersonal);
+            if (statusWrap) statusWrap.classList.toggle('col-span-2', isPersonal);
+            const sel = document.getElementById('inputNoteSite');
+            sel.innerHTML = isPersonal
+                ? ''
+                : visibleSites.map(s => `<option value="${escapeHTML(s.name)}">${escapeHTML(s.name)}</option>`).join('');
+            document.getElementById('inputNoteDate').value = editMemo ? editMemo.date : state.selectedDate;
+            document.getElementById('inputNoteTime').value = editMemo?.time || '';
+            if (!isPersonal) {
+                sel.value = editMemo ? (editMemo.siteName || visibleSites[0]?.name || '') : (state.activeSiteFilter !== 'ALL' ? state.activeSiteFilter : visibleSites[0]?.name || '');
+            }
+            document.getElementById('inputNoteStatus').value = editMemo?.status || '待辦';
+            document.getElementById('inputNoteTitle').value = editMemo?.title || '';
+            document.getElementById('inputNoteContent').value = editMemo?.content || '';
+            const isDone = (editMemo?.status || '待辦') === '已完成';
+            document.getElementById('noteCompletedAtRow').classList.toggle('hidden', !isDone);
+            document.getElementById('inputNoteCompletedAt').value = isDone ? toDatetimeLocalValue(editMemo?.completedAt || formatNowTimestamp()) : '';
+            state.tempPhotos = editMemo ? JSON.parse(JSON.stringify(getNotePhotosList(editMemo))) : [];
+            renderNoteModalPhotoGrid();
+            const m = document.getElementById('noteModal'); m.classList.remove('hidden'); m.classList.add('flex');
+        }
+
+        function closeNoteModal() {
+            closeModalById('noteModal');
+            state.editingMemoId = null;
+        }
+
+        function openLightbox(url, caption = '', driveUrl = '') {
+            if (!url) return;
+            document.getElementById('lightboxImg').src = getDisplayPhotoUrl(url, driveUrl);
+            document.getElementById('lightboxCaption').textContent = caption;
+            const link = document.getElementById('lightboxDriveLink');
+            if (driveUrl) { link.href = driveUrl; link.classList.remove('hidden'); } else { link.classList.add('hidden'); }
+            const m = document.getElementById('lightboxModal'); m.classList.remove('hidden'); m.classList.add('flex');
+        }
+
+        // ==========================================
+        // 6. 列印與匯出（PDF / Excel，支援工地共用與個人記事）
+        // ==========================================
+        function buildCalendarPrintData() {
+            const isPersonal = state.viewMode === 'personal';
+            const ymVal = document.getElementById('calPrintMonthInput').value || `${state.currentYear}-${String(state.currentMonth + 1).padStart(2, '0')}`;
+            const [yStr, mStr] = ymVal.split('-');
+            const year = Number(yStr) || state.currentYear;
+            const monthIdx = (Number(mStr) || (state.currentMonth + 1)) - 1;
+            const layoutMode = document.getElementById('calPrintLayoutSelect').value || 'grid';
+            const onlyWithNotes = Boolean(document.getElementById('calPrintOnlyWithNotes').checked);
+            const monthPrefix = `${year}-${String(monthIdx + 1).padStart(2, '0')}`;
+            const sourceList = isPersonal ? getMyPersonalMemos() : getFilteredMemos();
+            const monthMemos = sourceList.filter(m => String(m.date || '').startsWith(monthPrefix)).sort((a, b) => (a.date || '').localeCompare(b.date || '') || (a.time || '99:99').localeCompare(b.time || '99:99'));
+            const memosByDate = {};
+            monthMemos.forEach(m => { if (!memosByDate[m.date]) memosByDate[m.date] = []; memosByDate[m.date].push(m); });
+            return { isPersonal, year, monthIdx, monthPrefix, layoutMode, onlyWithNotes, monthMemos, memosByDate };
+        }
+
+        function prepareAndPrintCalendar() {
+            const { isPersonal, year, monthIdx, layoutMode, onlyWithNotes, monthMemos, memosByDate } = buildCalendarPrintData();
+            const titleSuffix = isPersonal
+                ? `（個人記事｜${state.currentUser.name}）`
+                : (state.activeSiteFilter !== 'ALL' ? '｜' + state.activeSiteFilter : '');
+            document.getElementById('calendarPrintTitle').textContent = `${year}年${monthIdx + 1}月 工作月曆${titleSuffix}`;
+            document.getElementById('calendarPrintMeta').textContent = layoutMode === 'grid' ? '格式：整個月份表格' : '格式：條列式明細';
+            document.getElementById('calendarPrintCount').textContent = `共 ${monthMemos.length} 筆記事`;
+
+            const firstDay = new Date(year, monthIdx, 1);
+            const gridStart = new Date(year, monthIdx, 1 - firstDay.getDay());
+            let gridHtml = '';
+            for (let w = 0; w < 6; w++) {
+                gridHtml += '<tr>';
+                for (let d = 0; d < 7; d++) {
+                    const cd = new Date(gridStart.getFullYear(), gridStart.getMonth(), gridStart.getDate() + w * 7 + d);
+                    const cs = formatDateStr(cd);
+                    const items = memosByDate[cs] || [];
+                    const lines = items.map(it => {
+                        const tag = isPersonal ? '私人' : (it.siteName || '');
+                        const photos = getNotePhotosList(it);
+                        const photoMark = photos.length > 0 ? ` 📷(${photos.length})` : '';
+                        const timeStr = it.time ? ` ${it.time}` : '';
+                        return `<div style="margin-top:3px;font-size:9px;line-height:1.25;"><b>[${escapeHTML(tag)}]</b>${escapeHTML(timeStr)} ${escapeHTML(it.title)}${photoMark}</div>`;
+                    }).join('');
+                    gridHtml += `<td style="${cd.getMonth() === monthIdx ? '' : 'background:#f8fafc;color:#94a3b8;'}"><div style="font-weight:700;">${cd.getDate()}</div>${lines}</td>`;
+                }
+                gridHtml += '</tr>';
+            }
+            document.getElementById('calendarPrintGridTbody').innerHTML = gridHtml;
+
+            const listSource = onlyWithNotes ? monthMemos : (() => {
+                const days = new Date(year, monthIdx + 1, 0).getDate();
+                const arr = [];
+                for (let d = 1; d <= days; d++) {
+                    const ds = `${year}-${String(monthIdx + 1).padStart(2, '0')}-${String(d).padStart(2, '0')}`;
+                    const items = memosByDate[ds] || [];
+                    if (items.length === 0) arr.push({ date: ds, siteName: '-', category: '-', time: '-', status: '-', completedAt: '', title: '無記事', content: '', updatedBy: '', updatedByEmail: '', photos: [] });
+                    else items.forEach(it => arr.push(it));
+                }
+                return arr;
+            })();
+            document.getElementById('calendarPrintListTbody').innerHTML = listSource.map(m => {
+                const tag = isPersonal ? '私人記事' : (m.siteName || '');
+                const statusHtml = `${escapeHTML(m.status || '-')}${m.completedAt ? `<div style="font-size:9px;color:#047857;margin-top:2px;">完成：${escapeHTML(m.completedAt)}</div>` : ''}`;
+                const editorHtml = !isPersonal && (m.updatedBy || m.updatedByEmail)
+                    ? `${escapeHTML(m.updatedBy || '')}${m.updatedByEmail ? `<div style="font-size:9px;color:#64748b;word-break:break-all;">${escapeHTML(m.updatedByEmail)}</div>` : ''}`
+                    : '-';
+                const photos = getNotePhotosList(m);
+                const photosHtml = photos.length > 0
+                    ? `<div style="display:flex;flex-wrap:wrap;gap:4px;">${photos.map(p => `<img src="${escapeHTML(getDisplayPhotoUrl(p, p.driveFileUrl))}" referrerpolicy="no-referrer" style="width:60px;height:46px;object-fit:cover;border:1px solid #cbd5e1;border-radius:3px;">`).join('')}</div>`
+                    : '-';
+                return `<tr>
+                    <td>${escapeHTML(m.date)}</td>
+                    <td>${escapeHTML(tag)}</td>
+                    <td style="text-align:center;">${escapeHTML(m.time || '-')}</td>
+                    <td>${statusHtml}</td>
+                    <td><b>${escapeHTML(m.title)}</b></td>
+                    <td style="white-space:pre-line;">${escapeHTML(m.content || '')}</td>
+                    <td>${editorHtml}</td>
+                    <td>${photosHtml}</td>
+                </tr>`;
+            }).join('');
+
+            closeModalById('calendarPrintModal');
+            document.body.classList.remove('printing-calendar-list', 'printing-calendar-grid');
+            document.body.classList.add(layoutMode === 'grid' ? 'printing-calendar-grid' : 'printing-calendar-list');
+            const cleanup = () => { document.body.classList.remove('printing-calendar-list', 'printing-calendar-grid'); window.removeEventListener('afterprint', cleanup); };
+            window.addEventListener('afterprint', cleanup);
+            setTimeout(() => { window.print(); setTimeout(cleanup, 1000); }, 150);
+        }
+
+        async function exportCalendarToExcel(forceLocal = false) {
+            if (typeof XLSX === 'undefined') { showToast('Excel 元件尚未載入完成', 'error'); return; }
+            const { isPersonal, year, monthIdx, monthMemos } = buildCalendarPrintData();
+            const wb = XLSX.utils.book_new();
+            const rows = isPersonal
+                ? [['日期', '類型', '時間', '狀態', '記事標題', '詳細備註', '完成時間']]
+                : [['日期', '工地案名', '時間', '狀態', '記事標題', '詳細備註', '編輯者', '編輯者信箱', '完成時間']];
+            monthMemos.forEach(m => {
+                if (isPersonal) rows.push([m.date, '私人記事', m.time || '', m.status || '待辦', m.title || '', m.content || '', m.completedAt || '']);
+                else rows.push([m.date, m.siteName || '', m.time || '', m.status || '待辦', m.title || '', m.content || '', m.updatedBy || '', m.updatedByEmail || '', m.completedAt || '']);
+            });
+            XLSX.utils.book_append_sheet(wb, XLSX.utils.aoa_to_sheet(rows), isPersonal ? '個人記事月曆' : '多工地工作月曆');
+            const fileName = `${isPersonal ? '個人記事月曆' : '工作月曆'}_${year}年${String(monthIdx + 1).padStart(2, '0')}月.xlsx`;
+            if (forceLocal || !hasCloudChannel()) {
+                XLSX.writeFile(wb, fileName);
+                closeModalById('calendarPrintModal');
+                showToast(hasCloudChannel() ? `已下載 ${fileName}` : `模擬匯出：已為您產生並下載 ${fileName}`, 'success');
+                return;
+            }
+            try {
+                const res = await callGasApi({ action: 'uploadBinaryFile', base64Data: arrayBufferToBase64(XLSX.write(wb, { bookType: 'xlsx', type: 'array' })), mimeType: 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet', fileName });
+                if (res && res.status === 'ok') { closeModalById('calendarPrintModal'); showToast('Excel 已存入主帳號雲端硬碟！', 'success'); showCloudExportCard(res.fileName || fileName, res.fileUrl, res.folderUrl); }
+            } catch (e) { XLSX.writeFile(wb, fileName); showToast('雲端匯出失敗，已改為下載至裝置', 'error'); }
+        }
+
+        async function exportCalendarToCloudPdf() {
+            if (!hasCloudChannel()) {
+                showToast('模擬模式尚未綁定雲端網址，請使用左側「🖨 立即列印 / 另存 PDF」預覽完整報表！', 'info');
+                return;
+            }
+            const { year, monthIdx, monthMemos } = buildCalendarPrintData();
+            const rows = monthMemos.map(m => `<tr><td style="border:1px solid #334155;padding:4px;">${escapeHTML(m.date)}</td><td style="border:1px solid #334155;padding:4px;">${escapeHTML(m.siteName || '')}</td><td style="border:1px solid #334155;padding:4px;">${escapeHTML(m.title)}</td><td style="border:1px solid #334155;padding:4px;">${escapeHTML(m.content || '')}</td></tr>`).join('');
+            const html = `<!DOCTYPE html><html><head><meta charset="UTF-8"><style>body{font-family:"Noto Sans TC",sans-serif;padding:14px;}table{width:100%;border-collapse:collapse;}</style></head><body><h1>${year}年${monthIdx + 1}月 工作月曆</h1><table>${rows}</table></body></html>`;
+            const fileName = `工作月曆_${year}年${String(monthIdx + 1).padStart(2, '0')}月.pdf`;
+            try {
+                const res = await callGasApi({ action: 'exportReportPdf', html, fileName });
+                if (res && res.status === 'ok') { closeModalById('calendarPrintModal'); showToast('PDF 已存入主帳號雲端硬碟！', 'success'); showCloudExportCard(res.fileName || fileName, res.fileUrl, res.folderUrl); }
+            } catch (e) { showToast('雲端生成 PDF 失敗：' + e.message, 'error'); }
+        }
+
+        // ==========================================
+        // 7. 全局事件綁定（包含所有彈窗關閉與背景點擊）
+        // ==========================================
+        function bindAllEvents() {
+            // 導覽提示橫幅
+            document.getElementById('btnCloseSimBanner')?.addEventListener('click', () => {
+                document.getElementById('simGuideBanner')?.classList.add('hidden');
+            });
+            document.getElementById('btnBannerSwitchRole')?.addEventListener('click', () => {
+                document.getElementById('btnOpenAccountModal').click();
+            });
+
+            // 頂部視圖切換與按鈕
+            document.getElementById('btnModeCalendar').addEventListener('click', () => switchViewMode('calendar'));
+            document.getElementById('btnModePersonal').addEventListener('click', () => switchViewMode('personal'));
+            document.getElementById('btnModeSearch').addEventListener('click', () => switchViewMode('search'));
+            document.getElementById('btnToday').addEventListener('click', () => {
+                const n = new Date();
+                state.currentYear = n.getFullYear(); state.currentMonth = n.getMonth(); state.selectedDate = formatDateStr(n);
+                switchViewMode(state.viewMode === 'personal' ? 'personal' : 'calendar');
+                showToast(`已回到今天（${state.selectedDate}）`, 'info');
+            });
+            document.getElementById('btnQuickSync').addEventListener('click', () => syncFromCloud(true));
+            document.getElementById('btnOpenAddModal').addEventListener('click', () => openNoteModal(null, state.viewMode === 'personal' ? 'personal' : 'work'));
+            document.getElementById('btnMobileFab').addEventListener('click', () => openNoteModal(null, state.viewMode === 'personal' ? 'personal' : 'work'));
+            document.getElementById('btnAddForSelectedDate').addEventListener('click', () => openNoteModal(null, 'work'));
+            document.getElementById('btnAddPersonalForSelectedDate').addEventListener('click', () => openNoteModal(null, 'personal'));
+
+            // 點擊各彈窗半透明背景關閉彈窗
+            ['noteModal', 'sitesModal', 'accountModal', 'settingsModal', 'calendarPrintModal', 'deleteModal'].forEach(modalId => {
+                const el = document.getElementById(modalId);
+                if (el) {
+                    el.addEventListener('click', e => {
+                        if (e.target.id === modalId) closeModalById(modalId);
+                    });
+                }
+            });
+
+            // 個人月曆月份切換與日期點擊
+            document.getElementById('btnPersonalPrevMonth').addEventListener('click', () => {
+                if (state.currentMonth === 0) { state.currentMonth = 11; state.currentYear--; } else state.currentMonth--;
+                renderPersonalCalendar();
+            });
+            document.getElementById('btnPersonalNextMonth').addEventListener('click', () => {
+                if (state.currentMonth === 11) { state.currentMonth = 0; state.currentYear++; } else state.currentMonth++;
+                renderPersonalCalendar();
+            });
+            document.getElementById('selectPersonalYear').addEventListener('change', e => { state.currentYear = Number(e.target.value); renderPersonalCalendar(); });
+            document.getElementById('selectPersonalMonth').addEventListener('change', e => { state.currentMonth = Number(e.target.value); renderPersonalCalendar(); });
+            document.getElementById('personalCalendarGrid').addEventListener('click', e => {
+                const cell = e.target.closest('[data-personal-cal-date]');
+                if (!cell) return;
+                state.selectedDate = cell.getAttribute('data-personal-cal-date');
+                const d = parseDateStr(state.selectedDate);
+                state.currentYear = d.getFullYear(); state.currentMonth = d.getMonth();
+                renderPersonalCalendar(); renderPersonalDailyPanel();
+            });
+            document.getElementById('personalQuickAddForm').addEventListener('submit', e => {
+                e.preventDefault();
+                const title = document.getElementById('personalQuickTitleInput').value.trim();
+                if (!title) { showToast('請輸入個人記事內容', 'error'); return; }
+                state.personalMemos.push({
+                    id: 'personal_' + Date.now(), date: state.selectedDate, time: '', category: '私人', title, content: '', status: '待辦', completedAt: '',
+                    ownerEmail: getCurrentUserEmail(), photos: [], createdAt: Date.now(), updatedAt: Date.now()
+                });
+                document.getElementById('personalQuickTitleInput').value = '';
+                saveLocalPersonalMemos(); renderAll(); showToast('已新增個人記事', 'success');
+            });
+            document.getElementById('personalDailyNotesList').addEventListener('click', e => {
+                const statusBtn = e.target.closest('[data-personal-toggle-status]');
+                if (statusBtn) {
+                    const m = state.personalMemos.find(x => x.id === statusBtn.getAttribute('data-personal-toggle-status'));
+                    if (m) {
+                        const order = ['待辦', '進行中', '已完成'];
+                        m.status = order[(order.indexOf(m.status) + 1) % order.length];
+                        m.completedAt = m.status === '已完成' ? formatNowTimestamp() : '';
+                        m.updatedAt = Date.now();
+                        saveLocalPersonalMemos(); renderAll();
+                        showToast(`個人記事狀態已更新為「${m.status}」`, 'info');
+                    }
+                    return;
+                }
+                const editBtn = e.target.closest('[data-personal-edit-memo]');
+                if (editBtn) { const m = state.personalMemos.find(x => x.id === editBtn.getAttribute('data-personal-edit-memo')); if (m) openNoteModal(m, 'personal'); return; }
+                const delBtn = e.target.closest('[data-personal-delete-memo]');
+                if (delBtn) {
+                    const m = state.personalMemos.find(x => x.id === delBtn.getAttribute('data-personal-delete-memo'));
+                    if (m) {
+                        state.pendingDeleteMemoId = m.id;
+                        state.pendingDeleteScope = 'personal';
+                        document.getElementById('deleteTargetTitle').textContent = `個人記事「${m.title}（${m.date}）」刪除後將無法復原。`;
+                        const dm = document.getElementById('deleteModal'); dm.classList.remove('hidden'); dm.classList.add('flex');
+                    }
+                    return;
+                }
+                const img = e.target.closest('[data-lightbox-url]');
+                if (img) openLightbox(img.getAttribute('data-lightbox-url'), img.getAttribute('data-lightbox-cap'), img.getAttribute('data-lightbox-drive'));
+            });
+
+            // 工地共用月曆切換
+            document.getElementById('btnPrevMonth').addEventListener('click', () => {
+                if (state.currentMonth === 0) { state.currentMonth = 11; state.currentYear--; } else state.currentMonth--;
+                renderCalendar();
+            });
+            document.getElementById('btnNextMonth').addEventListener('click', () => {
+                if (state.currentMonth === 11) { state.currentMonth = 0; state.currentYear++; } else state.currentMonth++;
+                renderCalendar();
+            });
+            document.getElementById('selectYear').addEventListener('change', e => { state.currentYear = Number(e.target.value); renderCalendar(); });
+            document.getElementById('selectMonth').addEventListener('change', e => { state.currentMonth = Number(e.target.value); renderCalendar(); });
+            document.getElementById('calendarGrid').addEventListener('click', e => {
+                const cell = e.target.closest('[data-cal-date]');
+                if (!cell) return;
+                state.selectedDate = cell.getAttribute('data-cal-date');
+                const d = parseDateStr(state.selectedDate);
+                state.currentYear = d.getFullYear(); state.currentMonth = d.getMonth();
+                renderCalendar(); renderDailyPanel();
+            });
+
+            // 工地篩選膠囊列
+            document.getElementById('siteFilterBar').addEventListener('click', e => {
+                const btn = e.target.closest('[data-filter-site]');
+                if (!btn) return;
+                state.activeSiteFilter = btn.getAttribute('data-filter-site');
+                renderSiteControls(); renderCalendar(); renderDailyPanel();
+            });
+
+            // 管理工地案名彈窗
+            document.getElementById('btnManageSites').addEventListener('click', () => {
+                renderSitesManageList();
+                const m = document.getElementById('sitesModal'); m.classList.remove('hidden'); m.classList.add('flex');
+            });
+            document.getElementById('btnCloseSitesModal').addEventListener('click', () => closeModalById('sitesModal'));
+            document.getElementById('btnCancelSitesModal').addEventListener('click', () => closeModalById('sitesModal'));
+            document.getElementById('btnSaveSitesChanges').addEventListener('click', () => {
+                commitSitesModalInputsToState();
+                renderAll();
+                closeModalById('sitesModal');
+                showToast('已儲存工地與指派成員設定！', 'success');
+            });
+            document.getElementById('addSiteForm').addEventListener('submit', e => {
+                e.preventDefault();
+                // 新增前先同步畫面上已修改但尚未按儲存的既有欄位，避免重繪時被覆蓋
+                commitSitesModalInputsToState();
+                const name = document.getElementById('inputNewSiteName').value.trim();
+                const color = document.getElementById('inputNewSiteColor').value || '#0d9488';
+                const rawMembers = document.getElementById('inputNewSiteMembers')?.value || '';
+                if (!name) return;
+                if (state.sites.some(s => s.name === name)) { showToast('此工地案名已存在', 'error'); return; }
+                const parsedMembers = rawMembers
+                    .split(/[,，;；\s]+/)
+                    .map(s => s.trim().toLowerCase())
+                    .filter(Boolean);
+                const defaultMembers = parsedMembers.length > 0 ? parsedMembers : (isOwnerAccount() ? [] : [getCurrentUserEmail()]);
+                state.sites.push({ id: 'site_' + Date.now(), name, color, members: defaultMembers });
+                document.getElementById('inputNewSiteName').value = '';
+                if (document.getElementById('inputNewSiteMembers')) document.getElementById('inputNewSiteMembers').value = '';
+                saveLocalSites(); renderSitesManageList(); renderAll(); pushSitesToCloud();
+                showToast(`已新增工地「${name}」`, 'success');
+            });
+            document.getElementById('sitesManageList').addEventListener('change', e => {
+                if (e.target.hasAttribute('data-site-color-idx') || e.target.hasAttribute('data-site-members-idx') || e.target.hasAttribute('data-site-name-idx')) {
+                    commitSitesModalInputsToState();
+                    renderAll();
+                }
+            });
+            document.getElementById('sitesManageList').addEventListener('click', e => {
+                const del = e.target.closest('[data-del-site-idx]');
+                if (!del) return;
+                commitSitesModalInputsToState();
+                const idx = Number(del.getAttribute('data-del-site-idx'));
+                if (state.sites.length <= 1) { showToast('至少需保留一個工地案名', 'error'); return; }
+                const removed = state.sites.splice(idx, 1)[0];
+                if (state.activeSiteFilter === removed.name) state.activeSiteFilter = 'ALL';
+                saveLocalSites(); renderSitesManageList(); renderAll(); pushSitesToCloud();
+                showToast(`已刪除工地「${removed.name}」`, 'info');
+            });
+
+            // 成員登入彈窗與重置模擬範例資料
+            document.getElementById('btnOpenAccountModal').addEventListener('click', () => {
+                document.getElementById('inputMemberName').value = state.currentUser?.name || '';
+                document.getElementById('inputMemberEmail').value = state.currentUser?.email || '';
+                renderQuickLoginButtons();
+                const m = document.getElementById('accountModal'); m.classList.remove('hidden'); m.classList.add('flex');
+            });
+            document.getElementById('btnCloseAccountModal').addEventListener('click', () => closeModalById('accountModal'));
+            document.getElementById('memberLoginForm').addEventListener('submit', e => {
+                e.preventDefault();
+                const emailVal = document.getElementById('inputMemberEmail').value.trim();
+                state.currentUser = {
+                    name: document.getElementById('inputMemberName').value.trim(),
+                    email: emailVal,
+                    role: emailVal.toLowerCase() === 'owner@gmail.com' ? 'owner' : 'member'
+                };
+                state.activeSiteFilter = 'ALL';
+                saveLocalUser(); renderAll();
+                closeModalById('accountModal');
+                const visCount = getVisibleSites().length;
+                showToast(`已切換登入者為：${state.currentUser.name}（可檢視 ${visCount} 個工地）`, 'success');
+            });
+            document.getElementById('quickLoginButtonsContainer').addEventListener('click', e => {
+                const btn = e.target.closest('[data-quick-login]');
+                if (!btn) return;
+                state.currentUser = JSON.parse(btn.getAttribute('data-quick-login'));
+                state.activeSiteFilter = 'ALL';
+                saveLocalUser(); renderAll();
+                closeModalById('accountModal');
+                const visCount = getVisibleSites().length;
+                showToast(`已切換身分為「${state.currentUser.name}」（可檢視 ${visCount} 個工地）`, 'success');
+            });
+            document.getElementById('btnResetDemoData').addEventListener('click', () => {
+                state.currentUser = { name: '主帳號（管理者）', email: 'owner@gmail.com', role: 'owner' };
+                state.activeSiteFilter = 'ALL';
+                state.selectedDate = todayStr;
+                state.currentYear = nowObj.getFullYear();
+                state.currentMonth = nowObj.getMonth();
+                saveLocalUser();
+                populateRichSimulationData();
+                renderAll();
+                closeModalById('accountModal');
+                showToast('已重置為完整預設模擬範例資料！', 'success');
+            });
+
+            // 快速新增記事
+            document.getElementById('quickAddForm').addEventListener('submit', e => {
+                e.preventDefault();
+                const visibleSites = getVisibleSites();
+                if (visibleSites.length === 0) { showToast('此帳號無被指派的工地權限', 'error'); return; }
+                const title = document.getElementById('quickTitleInput').value.trim();
+                const siteName = document.getElementById('quickSiteSelect').value || visibleSites[0]?.name || '未分類工地';
+                if (!title) { showToast('請輸入記事內容', 'error'); return; }
+                const memo = {
+                    id: 'note_' + Date.now(), date: state.selectedDate, time: '', siteName, title, content: '', status: '待辦', completedAt: '',
+                    createdBy: state.currentUser.name, createdByEmail: state.currentUser.email,
+                    updatedBy: state.currentUser.name, updatedByEmail: state.currentUser.email,
+                    photos: [], createdAt: Date.now(), updatedAt: Date.now(), _cloudSynced: false
+                };
+                state.memos.push(memo);
+                document.getElementById('quickTitleInput').value = '';
+                saveLocalMemos(); renderAll(); showToast(`已新增至「${siteName}」`, 'success'); pushMemoToCloud(memo);
+            });
+
+            // 記事卡片操作
+            document.getElementById('dailyNotesList').addEventListener('click', e => {
+                const statusBtn = e.target.closest('[data-toggle-status]');
+                if (statusBtn) {
+                    const m = state.memos.find(x => x.id === statusBtn.getAttribute('data-toggle-status'));
+                    if (m) {
+                        const order = ['待辦', '進行中', '已完成'];
+                        m.status = order[(order.indexOf(m.status) + 1) % order.length];
+                        m.completedAt = m.status === '已完成' ? formatNowTimestamp() : '';
+                        m.updatedBy = state.currentUser.name; m.updatedByEmail = state.currentUser.email;
+                        m.updatedAt = Date.now(); m._cloudSynced = false;
+                        saveLocalMemos(); renderAll(); pushMemoToCloud(m);
+                        showToast(`狀態已切換為「${m.status}」`, 'info');
+                    }
+                    return;
+                }
+                const editBtn = e.target.closest('[data-edit-memo]');
+                if (editBtn) { const m = state.memos.find(x => x.id === editBtn.getAttribute('data-edit-memo')); if (m) openNoteModal(m, 'work'); return; }
+                const delBtn = e.target.closest('[data-delete-memo]');
+                if (delBtn) {
+                    const m = state.memos.find(x => x.id === delBtn.getAttribute('data-delete-memo'));
+                    if (m) {
+                        state.pendingDeleteMemoId = m.id;
+                        state.pendingDeleteScope = 'work';
+                        document.getElementById('deleteTargetTitle').textContent = `「${m.title}（${m.date}）」刪除後將無法復原。`;
+                        const dm = document.getElementById('deleteModal'); dm.classList.remove('hidden'); dm.classList.add('flex');
+                    }
+                    return;
+                }
+                const img = e.target.closest('[data-lightbox-url]');
+                if (img) openLightbox(img.getAttribute('data-lightbox-url'), img.getAttribute('data-lightbox-cap'), img.getAttribute('data-lightbox-drive'));
+            });
+
+            // 新增／編輯記事彈窗表單與一鍵插入模擬照片
+            document.getElementById('btnCloseNoteModal').addEventListener('click', closeNoteModal);
+            document.getElementById('btnCancelNoteModal').addEventListener('click', closeNoteModal);
+            document.getElementById('inputNoteStatus').addEventListener('change', e => {
+                const isDone = e.target.value === '已完成';
+                document.getElementById('noteCompletedAtRow').classList.toggle('hidden', !isDone);
+                if (isDone && !document.getElementById('inputNoteCompletedAt').value) document.getElementById('inputNoteCompletedAt').value = toDatetimeLocalValue(formatNowTimestamp());
+            });
+            document.getElementById('btnGoDriveSetup').addEventListener('click', () => { closeNoteModal(); document.getElementById('btnOpenSettings').click(); });
+            document.getElementById('btnTakePhoto').addEventListener('click', () => document.getElementById('inputCameraPhoto').click());
+            document.getElementById('btnChoosePhoto').addEventListener('click', () => document.getElementById('inputAlbumPhoto').click());
+            document.getElementById('btnInsertMockPhoto').addEventListener('click', () => {
+                const isPersonal = state.editingScope === 'personal';
+                const siteLabel = isPersonal ? '個人記事附圖' : (document.getElementById('inputNoteSite').value || '工地現場');
+                const titleInput = document.getElementById('inputNoteTitle').value.trim() || `現場施工進度抽查 #${state.mockPhotoCounter}`;
+                const accent = isPersonal ? '#9333ea' : getSiteColor(siteLabel);
+                const mockDataUrl = createMockSitePhoto(siteLabel, titleInput, accent, state.mockPhotoCounter++);
+                state.tempPhotos.push({ url: mockDataUrl, localDataUrl: mockDataUrl, driveFileUrl: '', driveFileId: '' });
+                renderNoteModalPhotoGrid();
+                showToast('已插入一張模擬現場查驗照片', 'success');
+            });
+
+            const handlePhotos = async e => {
+                const files = Array.from(e.target.files || []); e.target.value = '';
+                for (const f of files) {
+                    try {
+                        const dataUrl = await compressImageFile(f);
+                        state.tempPhotos.push({ url: dataUrl, localDataUrl: dataUrl, driveFileUrl: '', driveFileId: '' });
+                    } catch (err) { showToast('照片處理失敗', 'error'); }
+                }
+                renderNoteModalPhotoGrid();
+            };
+            document.getElementById('inputCameraPhoto').addEventListener('change', handlePhotos);
+            document.getElementById('inputAlbumPhoto').addEventListener('change', handlePhotos);
+            document.getElementById('photoPreviewGrid').addEventListener('click', e => {
+                const rm = e.target.closest('[data-remove-temp-photo]');
+                if (rm) { state.tempPhotos.splice(Number(rm.getAttribute('data-remove-temp-photo')), 1); renderNoteModalPhotoGrid(); }
+            });
+            document.getElementById('noteForm').addEventListener('submit', e => {
+                e.preventDefault();
+                const dateVal = document.getElementById('inputNoteDate').value || state.selectedDate;
+                const timeVal = document.getElementById('inputNoteTime').value || '';
+                const selVal = document.getElementById('inputNoteSite').value || '';
+                const statusVal = document.getElementById('inputNoteStatus').value || '待辦';
+                const titleVal = document.getElementById('inputNoteTitle').value.trim();
+                const contentVal = document.getElementById('inputNoteContent').value.trim();
+                const completedAtVal = statusVal === '已完成' ? (fromDatetimeLocalValue(document.getElementById('inputNoteCompletedAt').value) || formatNowTimestamp()) : '';
+                if (!titleVal) { showToast('請輸入記事標題', 'error'); return; }
+                const photosCopy = JSON.parse(JSON.stringify(state.tempPhotos || []));
+
+                if (state.editingScope === 'personal') {
+                    if (state.editingMemoId) {
+                        const ex = state.personalMemos.find(x => x.id === state.editingMemoId);
+                        if (ex) Object.assign(ex, { date: dateVal, time: timeVal, category: '私人', status: statusVal, completedAt: completedAtVal, title: titleVal, content: contentVal, photos: photosCopy, updatedAt: Date.now() });
+                        showToast('個人記事已更新', 'success');
+                    } else {
+                        state.personalMemos.push({ id: 'personal_' + Date.now(), date: dateVal, time: timeVal, category: '私人', status: statusVal, completedAt: completedAtVal, title: titleVal, content: contentVal, ownerEmail: getCurrentUserEmail(), photos: photosCopy, createdAt: Date.now(), updatedAt: Date.now() });
+                        showToast('已儲存個人記事', 'success');
+                    }
+                    state.selectedDate = dateVal;
+                    const d = parseDateStr(dateVal); state.currentYear = d.getFullYear(); state.currentMonth = d.getMonth();
+                    saveLocalPersonalMemos(); closeNoteModal(); renderAll();
+                    return;
+                }
+
+                const visibleSites = getVisibleSites();
+                const siteName = selVal || visibleSites[0]?.name || '未分類工地';
+                let saved = null;
+                if (state.editingMemoId) {
+                    const ex = state.memos.find(x => x.id === state.editingMemoId);
+                    if (ex) {
+                        Object.assign(ex, { date: dateVal, time: timeVal, siteName, status: statusVal, completedAt: completedAtVal, title: titleVal, content: contentVal, photos: photosCopy, photo: photosCopy[0]?.url || '', driveFileUrl: photosCopy[0]?.driveFileUrl || '', updatedBy: state.currentUser.name, updatedByEmail: state.currentUser.email, updatedAt: Date.now(), _cloudSynced: false });
+                        saved = ex;
+                    }
+                    showToast('工作記事已更新', 'success');
+                } else {
+                    saved = { id: 'note_' + Date.now(), date: dateVal, time: timeVal, siteName, status: statusVal, completedAt: completedAtVal, title: titleVal, content: contentVal, photos: photosCopy, photo: photosCopy[0]?.url || '', driveFileUrl: photosCopy[0]?.driveFileUrl || '', createdBy: state.currentUser.name, createdByEmail: state.currentUser.email, updatedBy: state.currentUser.name, updatedByEmail: state.currentUser.email, createdAt: Date.now(), updatedAt: Date.now(), _cloudSynced: false };
+                    state.memos.push(saved);
+                    showToast('已儲存工作記事', 'success');
+                }
+                state.selectedDate = dateVal;
+                const d = parseDateStr(dateVal); state.currentYear = d.getFullYear(); state.currentMonth = d.getMonth();
+                saveLocalMemos(); closeNoteModal(); renderAll(); if (saved) pushMemoToCloud(saved);
+            });
+
+            // 雲端設定彈窗（已完整綁定關閉按鈕 #btnCloseSettingsModal）
+            document.getElementById('btnOpenSettings').addEventListener('click', () => {
+                document.getElementById('inputGasUrl').value = state.gasUrl || '';
+                document.getElementById('inputGasToken').value = state.gasToken || '';
+                document.getElementById('inputDriveFolderId').value = state.driveFolderId || '';
+                const fBtn = document.getElementById('btnOpenDriveFolder');
+                if (state.driveFolderUrl) { fBtn.href = state.driveFolderUrl; fBtn.classList.remove('hidden'); fBtn.classList.add('inline-flex'); }
+                const m = document.getElementById('settingsModal'); m.classList.remove('hidden'); m.classList.add('flex');
+            });
+            document.getElementById('btnCloseSettingsModal').addEventListener('click', () => closeModalById('settingsModal'));
+
+            document.getElementById('btnHeaderDriveFolderTop').addEventListener('click', (e) => {
+                if (!state.driveFolderUrl) {
+                    e.preventDefault();
+                    showToast('目前為預覽模擬模式，可於此視窗設定您的 Google 雲端資料夾', 'info');
+                    document.getElementById('btnOpenSettings').click();
+                }
+            });
+            document.getElementById('btnSaveGasUrl').addEventListener('click', async () => {
+                state.gasUrl = normalizeGasUrl(document.getElementById('inputGasUrl').value);
+                state.gasToken = document.getElementById('inputGasToken').value.trim();
+                state.driveFolderId = extractFolderId(document.getElementById('inputDriveFolderId').value);
+                localStorage.setItem(GAS_URL_STORAGE_KEY, state.gasUrl);
+                localStorage.setItem(GAS_TOKEN_STORAGE_KEY, state.gasToken);
+                localStorage.setItem(DRIVE_FOLDER_ID_KEY, state.driveFolderId);
+                const fb = document.getElementById('gasConnectionFeedback');
+                fb.classList.remove('hidden');
+                if (!state.gasUrl) { updateSyncStatusUI('local'); fb.textContent = '已清除網址，目前為本機預覽模擬模式。'; fb.className = 'px-3 py-2 rounded-xl text-xs bg-slate-100 text-slate-700'; return; }
+                fb.textContent = '連線測試中...'; fb.className = 'px-3 py-2 rounded-xl text-xs bg-amber-50 text-amber-800';
+                const ok = await syncFromCloud(true);
+                fb.textContent = ok ? '✓ 連線成功！所有共用成員將同步至此主要者雲端資料夾。' : '❌ 無法連線，請確認 /exec 網址與密碼。';
+                fb.className = ok ? 'px-3 py-2 rounded-xl text-xs bg-emerald-50 text-emerald-800' : 'px-3 py-2 rounded-xl text-xs bg-rose-50 text-rose-700';
+            });
+            document.getElementById('btnManualSync').addEventListener('click', () => syncFromCloud(true));
+            document.getElementById('btnCopyPairingLink').addEventListener('click', () => {
+                const u = normalizeGasUrl(document.getElementById('inputGasUrl').value || state.gasUrl);
+                if (!u) { showToast('請先填入主要者 Apps Script 網址後再產生配對連結', 'error'); return; }
+                const payload = btoa(unescape(encodeURIComponent(JSON.stringify({ u, t: (document.getElementById('inputGasToken').value || state.gasToken || '').trim(), f: extractFolderId(document.getElementById('inputDriveFolderId').value || state.driveFolderId) }))));
+                copyTextFallback(`${window.location.href.split('#')[0]}#sync_config=${payload}`);
+            });
+            document.getElementById('btnCopyGasCode').addEventListener('click', () => copyTextFallback(generateGasScriptCode(document.getElementById('inputGasToken').value.trim())));
+            document.getElementById('btnExportJson').addEventListener('click', () => {
+                const blob = new Blob([JSON.stringify({ appName: '工作月曆_共用多工地_含個人', sites: state.sites, memos: state.memos, personalMemos: state.personalMemos }, null, 2)], { type: 'application/json' });
+                const url = URL.createObjectURL(blob); const a = document.createElement('a'); a.href = url; a.download = `工作月曆備份_${todayStr}.json`; a.click(); URL.revokeObjectURL(url);
+                showToast('已匯出 JSON 備份檔', 'success');
+            });
+            document.getElementById('btnImportJson').addEventListener('click', () => document.getElementById('inputImportJson').click());
+            document.getElementById('inputImportJson').addEventListener('change', e => {
+                const file = e.target.files?.[0]; e.target.value = ''; if (!file) return;
+                const r = new FileReader();
+                r.onload = ev => {
+                    try {
+                        const p = JSON.parse(ev.target.result);
+                        if (Array.isArray(p.sites)) { state.sites = p.sites; saveLocalSites(); }
+                        if (Array.isArray(p.memos)) { state.memos = p.memos; saveLocalMemos(); }
+                        if (Array.isArray(p.personalMemos)) { state.personalMemos = p.personalMemos; saveLocalPersonalMemos(); }
+                        renderAll(); showToast('JSON 備份還原成功！', 'success');
+                    } catch (err) { showToast('檔案格式錯誤', 'error'); }
+                };
+                r.readAsText(file);
+            });
+
+            // 列印與匯出彈窗
+            const openPrintModal = () => {
+                document.getElementById('calPrintMonthInput').value = `${state.currentYear}-${String(state.currentMonth + 1).padStart(2, '0')}`;
+                const m = document.getElementById('calendarPrintModal'); m.classList.remove('hidden'); m.classList.add('flex');
+            };
+            document.getElementById('btnCalendarPrintModal').addEventListener('click', openPrintModal);
+            document.getElementById('btnPersonalPrintModal').addEventListener('click', openPrintModal);
+            document.getElementById('btnCloseCalendarPrintModal').addEventListener('click', () => closeModalById('calendarPrintModal'));
+            document.getElementById('btnPrintCalendarNow').addEventListener('click', prepareAndPrintCalendar);
+            document.getElementById('btnExportCalendarPdfCloud').addEventListener('click', exportCalendarToCloudPdf);
+            document.getElementById('btnExportCalendarExcelCloud').addEventListener('click', () => exportCalendarToExcel(false));
+            document.getElementById('btnDownloadCalendarExcelLocal').addEventListener('click', () => exportCalendarToExcel(true));
+
+            // 刪除與燈箱
+            document.getElementById('btnCancelDelete').addEventListener('click', () => {
+                state.pendingDeleteMemoId = null;
+                closeModalById('deleteModal');
+            });
+            document.getElementById('btnConfirmDelete').addEventListener('click', () => {
+                if (!state.pendingDeleteMemoId) return;
+                const id = state.pendingDeleteMemoId;
+                if (state.pendingDeleteScope === 'personal') {
+                    state.personalMemos = state.personalMemos.filter(m => m.id !== id);
+                    saveLocalPersonalMemos();
+                } else {
+                    state.memos = state.memos.filter(m => m.id !== id);
+                    saveLocalMemos(); deleteMemoFromCloud(id);
+                }
+                state.pendingDeleteMemoId = null;
+                state.pendingDeleteScope = 'work';
+                closeModalById('deleteModal');
+                renderAll(); showToast('已刪除記事', 'info');
+            });
+            const closeLightbox = () => closeModalById('lightboxModal');
+            document.getElementById('btnCloseLightbox').addEventListener('click', closeLightbox);
+            document.getElementById('lightboxModal').addEventListener('click', e => { if (e.target.id === 'lightboxModal') closeLightbox(); });
+            document.getElementById('btnCloseFloatingExportCard').addEventListener('click', () => document.getElementById('cloudExportFloatingCard').classList.add('hidden'));
+
+            // 綜合查詢
+            document.getElementById('btnResetSearch').addEventListener('click', () => {
+                document.getElementById('searchScope').value = 'ALL';
+                document.getElementById('searchSite').value = 'ALL';
+                document.getElementById('searchKeyword').value = '';
+                document.getElementById('searchStatus').value = 'ALL';
+                document.getElementById('searchStartDate').value = '';
+                document.getElementById('searchEndDate').value = '';
+                renderSearchView();
+            });
+            ['searchScope', 'searchSite', 'searchKeyword', 'searchStatus', 'searchStartDate', 'searchEndDate'].forEach(id => {
+                document.getElementById(id).addEventListener('input', renderSearchView);
+                document.getElementById(id).addEventListener('change', renderSearchView);
+            });
+            document.getElementById('searchResultsList').addEventListener('click', e => {
+                const row = e.target.closest('[data-jump-date]');
+                if (!row) return;
+                state.selectedDate = row.getAttribute('data-jump-date');
+                const scope = row.getAttribute('data-jump-scope') || 'work';
+                const d = parseDateStr(state.selectedDate); state.currentYear = d.getFullYear(); state.currentMonth = d.getMonth();
+                switchViewMode(scope === 'personal' ? 'personal' : 'calendar');
+                showToast(`已跳轉至 ${state.selectedDate}`, 'info');
+            });
+        }
+
+        // ==========================================
+        // 8. 啟動入口（解析共用配對連結）
+        // ==========================================
+        // 8. 啟動入口（自動將新版黃底 3D 圖示套用至 Favicon / 手機主畫面圖示，並解析配對連結）
+        // ==========================================
+        function applyBrandAppIcons() {
+            const svgEl = document.getElementById('brandAppIconSvg');
+            if (!svgEl) return;
+            try {
+                const serializer = new XMLSerializer();
+                const svgStr = serializer.serializeToString(svgEl);
+                const svgDataUrl = 'data:image/svg+xml;charset=utf-8,' + encodeURIComponent(svgStr);
+                const favEl = document.getElementById('appSvgFavicon');
+                const touchEl = document.getElementById('appAppleTouchIcon');
+
+                // 先套用高解析 SVG，再透過 Canvas 轉繪 192x192 PNG 供 iOS / Android 加入主畫面使用
+                if (favEl) { favEl.type = 'image/svg+xml'; favEl.href = svgDataUrl; }
+
+                const img = new Image();
+                img.onload = () => {
+                    const canvas = document.createElement('canvas');
+                    canvas.width = 192;
+                    canvas.height = 192;
+                    const ctx = canvas.getContext('2d');
+                    ctx.drawImage(img, 0, 0, 192, 192);
+                    const pngUrl = canvas.toDataURL('image/png');
+                    if (favEl) { favEl.type = 'image/png'; favEl.href = pngUrl; }
+                    if (touchEl) { touchEl.href = pngUrl; }
+                };
+                img.src = svgDataUrl;
+            } catch (e) {}
+        }
+
+        function checkHashPairingConfig() {
+            const hash = String(window.location.hash || '');
+            if (!hash.startsWith('#sync_config=')) return false;
+            try {
+                const parsed = JSON.parse(decodeURIComponent(escape(atob(hash.slice('#sync_config='.length)))));
+                if (parsed && parsed.u) {
+                    state.gasUrl = normalizeGasUrl(parsed.u);
+                    state.gasToken = String(parsed.t || '');
+                    state.driveFolderId = String(parsed.f || '');
+                    localStorage.setItem(GAS_URL_STORAGE_KEY, state.gasUrl);
+                    localStorage.setItem(GAS_TOKEN_STORAGE_KEY, state.gasToken);
+                    localStorage.setItem(DRIVE_FOLDER_ID_KEY, state.driveFolderId);
+                    history.replaceState(null, '', window.location.pathname + window.location.search);
+                    return true;
+                }
+            } catch (e) {}
+            return false;
+        }
+
+        function initApp() {
+            applyBrandAppIcons();
+            const paired = checkHashPairingConfig();
+            loadLocalData();
+            initYearMonthSelectors();
+            bindAllEvents();
+            renderAll();
+            if (hasCloudChannel()) {
+                syncFromCloud(paired);
+            } else {
+                updateSyncStatusUI('local');
+            }
+        }
+
+        if (document.readyState === 'loading') document.addEventListener('DOMContentLoaded', initApp);
+        else initApp();
+    </script>
+</body>
+</html>
