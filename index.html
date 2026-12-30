@@ -232,18 +232,27 @@
         <div id="ownerPasswordBlock" class="p-3 rounded-xl bg-amber-50/70 border border-amber-200 space-y-2">
           <div id="ownerVerifyPasswordWrap" class="space-y-1.5">
             <label class="block text-xs font-semibold text-amber-900">🔒 主管理者密碼</label>
-            <input id="inputOwnerPassword" type="password" placeholder="輸入主管理者密碼（預設 1234，登入後可修改）" class="w-full px-3.5 py-2 rounded-xl border border-amber-300 bg-white text-sm" />
+            <div class="relative">
+              <input id="inputOwnerPassword" type="password" placeholder="輸入主管理者密碼（預設 1234，登入後可修改）" class="w-full px-3.5 py-2.5 pr-11 rounded-xl border border-amber-300 bg-white text-sm" />
+              <button type="button" data-toggle-pwd="inputOwnerPassword" class="btn-toggle-pwd absolute right-2 top-1/2 -translate-y-1/2 px-2 py-1 text-xs text-slate-500 hover:text-slate-800" title="顯示或隱藏密碼">👁️</button>
+            </div>
           </div>
           <div id="ownerChangePasswordWrap" class="hidden space-y-1.5">
             <label class="block text-xs font-semibold text-amber-900">🔑 修改主管理者新密碼（選填）</label>
-            <input id="inputNewOwnerPassword" type="password" placeholder="留空則維持原密碼；設定後自動加密同步雲端" class="w-full px-3.5 py-2 rounded-xl border border-amber-300 bg-white text-sm" />
+            <div class="relative">
+              <input id="inputNewOwnerPassword" type="password" placeholder="留空則維持原密碼；設定後自動加密同步雲端" class="w-full px-3.5 py-2.5 pr-11 rounded-xl border border-amber-300 bg-white text-sm" />
+              <button type="button" data-toggle-pwd="inputNewOwnerPassword" class="btn-toggle-pwd absolute right-2 top-1/2 -translate-y-1/2 px-2 py-1 text-xs text-slate-500 hover:text-slate-800" title="顯示或隱藏密碼">👁️</button>
+            </div>
           </div>
           <p class="text-[11px] text-amber-800">其他裝置若點選主帳號，必須輸入正確密碼才能解鎖；已連線雲端時會自動同步密碼。</p>
         </div>
 
         <div id="memberPasswordBlock" class="hidden p-3 rounded-xl bg-slate-50 border border-slate-200 space-y-1.5">
           <label class="block text-xs font-semibold text-slate-700">🔑 成員個人專屬密碼（至少 4 碼）</label>
-          <input id="inputMemberPassword" type="password" placeholder="首次登入請自設密碼；綁定後他人無法冒用" class="w-full px-3.5 py-2 rounded-xl border border-slate-200 bg-white text-sm" />
+          <div class="relative">
+            <input id="inputMemberPassword" type="password" placeholder="首次登入請自設密碼；綁定後他人無法冒用" class="w-full px-3.5 py-2.5 pr-11 rounded-xl border border-slate-200 bg-white text-sm" />
+            <button type="button" data-toggle-pwd="inputMemberPassword" class="btn-toggle-pwd absolute right-2 top-1/2 -translate-y-1/2 px-2 py-1 text-xs text-slate-500 hover:text-slate-800" title="顯示或隱藏密碼">👁️</button>
+          </div>
           <p class="text-[11px] text-slate-500">若忘記密碼，請由主管理者於名單中點擊「重設密碼」。</p>
         </div>
 
@@ -474,8 +483,16 @@
       return `${y}-${m}-${day}`;
     }
 
+    // 自動修正手機常見的全形數字／符號與前後空白，避免誤判密碼錯誤
+    function normalizePasswordInput(str) {
+      return String(str || '')
+        .replace(/[\uFF01-\uFF5E]/g, ch => String.fromCharCode(ch.charCodeAt(0) - 0xFEE0))
+        .replace(/\u3000/g, ' ')
+        .trim();
+    }
+
     function simpleHash(str) {
-      const s = String(str || '').trim();
+      const s = normalizePasswordInput(str);
       let h = 2166136261;
       for (let i = 0; i < s.length; i++) {
         h ^= s.charCodeAt(i);
@@ -1724,6 +1741,15 @@ function out(obj) {
       document.getElementById('btnCloseAccount').onclick = () => document.getElementById('modalAccount').classList.add('hidden');
       document.getElementById('roleTabOwner').onclick = () => setAccountRoleTab('owner');
       document.getElementById('roleTabMember').onclick = () => setAccountRoleTab('member');
+      document.querySelectorAll('.btn-toggle-pwd').forEach(btn => {
+        btn.onclick = () => {
+          const target = document.getElementById(btn.getAttribute('data-toggle-pwd'));
+          if (!target) return;
+          const isPwd = target.type === 'password';
+          target.type = isPwd ? 'text' : 'password';
+          btn.textContent = isPwd ? '🙈' : '👁️';
+        };
+      });
       document.getElementById('btnLogoutOwner').onclick = () => {
         localStorage.removeItem(KEY_OWNER_VERIFIED);
         state.currentUser = { name: '共用成員', email: '', role: 'member' };
@@ -1753,14 +1779,14 @@ function out(obj) {
 
         if (state.accountTabMode === 'owner') {
           if (!isOwner()) {
-            const pwd = document.getElementById('inputOwnerPassword').value.trim();
+            const pwd = normalizePasswordInput(document.getElementById('inputOwnerPassword').value);
             if (simpleHash(pwd) !== state.ownerHash) {
               toast('主管理者密碼錯誤', 'error');
               return;
             }
           }
           localStorage.setItem(KEY_OWNER_VERIFIED, '1');
-          const newPwd = document.getElementById('inputNewOwnerPassword').value.trim();
+          const newPwd = normalizePasswordInput(document.getElementById('inputNewOwnerPassword').value);
           if (newPwd) {
             if (newPwd.length < 4) {
               toast('新密碼至少需要 4 碼', 'error');
@@ -1779,7 +1805,7 @@ function out(obj) {
         }
 
         // 共用成員登入（含個人密碼驗證）
-        const memberPwd = document.getElementById('inputMemberPassword').value.trim();
+        const memberPwd = normalizePasswordInput(document.getElementById('inputMemberPassword').value);
         if (memberPwd.length < 4) {
           toast('請輸入至少 4 碼的成員個人密碼', 'error');
           return;
@@ -1902,7 +1928,14 @@ function out(obj) {
     window.addEventListener('DOMContentLoaded', async () => {
       applyAppIcons();
       loadAllLocal();
-      if (location.hash.includes('#sync_config=')) {
+      let didResetOwner = false;
+      if (location.hash === '#reset_owner') {
+        state.ownerHash = simpleHash('1234');
+        localStorage.setItem(KEY_OWNER_HASH, state.ownerHash);
+        localStorage.removeItem(KEY_OWNER_VERIFIED);
+        didResetOwner = true;
+        try { history.replaceState(null, '', location.pathname + location.search); } catch (e) {}
+      } else if (location.hash.includes('#sync_config=')) {
         if (applyPairConfigFromString(location.hash)) {
           if (localStorage.getItem(KEY_OWNER_VERIFIED) !== '1') {
             state.currentUser = { name: '共用成員', email: '', role: 'member' };
@@ -1913,7 +1946,14 @@ function out(obj) {
       }
       bindEvents();
       renderAll();
-      if (state.gasUrl) {
+      if (didResetOwner) {
+        if (state.gasUrl) {
+          await pushAuthToCloud();
+        }
+        openAccountModal();
+        setAccountRoleTab('owner');
+        toast('主管理者密碼已重設為 1234，請立即登入並修改新密碼', 'success');
+      } else if (state.gasUrl) {
         await syncCloud(false);
       }
     });
