@@ -721,6 +721,7 @@
                 <form id="memberLoginForm" class="space-y-3">
                     <div>
                         <label class="block text-xs font-semibold text-slate-700 mb-1.5">登入身分角色</label>
+                        <input id="inputMemberRole" type="hidden" value="owner">
                         <div class="grid grid-cols-2 gap-2 p-1 rounded-xl bg-slate-100 border border-slate-200/80">
                             <button type="button" id="btnRoleSelectOwner" class="px-2.5 py-2 rounded-lg text-xs font-bold transition-all bg-white text-teal-800 shadow-sm flex items-center justify-center gap-1">
                                 <span>👑 主帳號（管理者）</span>
@@ -729,11 +730,11 @@
                                 <span>👷 共用成員</span>
                             </button>
                         </div>
-                        <input type="hidden" id="inputMemberRole" value="owner">
                         <p id="roleHelperHint" class="text-[11px] text-teal-700 mt-1.5 font-medium leading-relaxed">
-                            主帳號可管理並查看全部工地；直接修改下方姓名與信箱並按儲存，即可更新主帳號資訊。
+                            目前您已登入為主管理者，可管理工地案名、指派成員與設定雲端同步。
                         </p>
                     </div>
+                    <!-- 姓名與信箱輸入 -->
                     <div>
                         <label for="inputMemberName" class="block text-xs font-semibold text-slate-700 mb-1">姓名 / 暱稱</label>
                         <input id="inputMemberName" type="text" required placeholder="例如：陳老闆 或 王主任" class="w-full px-3 py-2 rounded-xl text-sm bg-slate-50 border border-slate-200 focus:bg-white focus:outline-none">
@@ -742,16 +743,26 @@
                         <label for="inputMemberEmail" class="block text-xs font-semibold text-slate-700 mb-1">Google 帳號 / 信箱</label>
                         <input id="inputMemberEmail" type="email" required placeholder="例如：boss@company.com" class="w-full px-3 py-2 rounded-xl text-sm bg-slate-50 border border-slate-200 focus:bg-white focus:outline-none">
                     </div>
-                    <button type="submit" class="w-full py-2.5 rounded-xl text-sm font-semibold text-white bg-indigo-600 hover:bg-indigo-700 shadow-sm active:scale-[0.99] transition-all">
+
+                    <!-- 主管理者密碼驗證／設定欄位（切換或更新主帳號時顯示） -->
+                    <div id="adminPinFieldWrap" class="p-3 rounded-xl bg-amber-50/80 border border-amber-200/90 space-y-1.5">
+                        <label id="labelAdminPin" for="inputAdminPin" class="block text-xs font-bold text-amber-900">🔒 主管理者專屬密碼</label>
+                        <input id="inputAdminPin" type="password" inputmode="text" autocomplete="off" placeholder="輸入主管理者密碼（預設 1234）" class="w-full px-3 py-2 rounded-xl text-sm bg-white border border-amber-300 focus:outline-none focus:ring-2 focus:ring-amber-500/30">
+                        <p id="adminPinHelperText" class="text-[11px] text-amber-800 leading-relaxed">
+                            預設管理密碼為 <b>1234</b>，您可直接修改此欄設定專屬管理密碼，防止其他成員切換為主管理者。
+                        </p>
+                    </div>
+
+                    <button type="submit" id="btnSubmitMemberLogin" class="w-full py-2.5 rounded-xl text-sm font-semibold text-white bg-indigo-600 hover:bg-indigo-700 shadow-sm active:scale-[0.99] transition-all">
                         儲存並以此身分登入
                     </button>
                 </form>
 
                 <div class="pt-3 border-t border-slate-100 space-y-2.5">
-                    <p class="text-[11px] font-semibold text-slate-500">快速切換帳號（即時反映最新指派工地，點成員右側 ✕ 可直接刪除）：</p>
+                    <p id="quickSwitchSectionHint" class="text-[11px] font-semibold text-slate-500">快速切換帳號（即時反映最新指派工地，點成員右側 ✕ 可直接刪除）：</p>
                     <div id="quickLoginButtonsContainer" class="flex flex-wrap gap-1.5"></div>
 
-                    <div class="pt-2.5 border-t border-slate-100 flex items-center justify-between">
+                    <div id="ownerResetDemoRow" class="pt-2.5 border-t border-slate-100 flex items-center justify-between">
                         <span class="text-[11px] text-slate-400">想重新載入預設模擬範例？</span>
                         <button id="btnResetDemoData" type="button" class="px-2.5 py-1 rounded-lg text-xs font-semibold text-rose-700 bg-rose-50 hover:bg-rose-100 border border-rose-200">
                             🔄 重置模擬範例資料
@@ -955,6 +966,8 @@
         const LOCAL_SITES_KEY = 'shared_calendar_sites_v5';
         const LOCAL_USER_KEY = 'shared_calendar_user_v5';
         const LOCAL_OWNER_KEY = 'shared_calendar_owner_v5';
+        const LOCAL_ADMIN_PIN_KEY = 'shared_calendar_admin_pin_v5';
+        const LOCAL_PAIRED_MEMBER_LOCK_KEY = 'shared_calendar_paired_member_v5';
         const LOCAL_MEMBER_NAMES_KEY = 'shared_calendar_member_names_v5';
         const LOCAL_SAVED_MEMBERS_KEY = 'shared_calendar_saved_members_v5';
         const GAS_URL_STORAGE_KEY = 'calendar_gas_url';
@@ -1018,6 +1031,8 @@
             memos: [],
             personalMemos: [],
             ownerProfile: { name: '主帳號（管理者）', email: 'owner@gmail.com' },
+            adminPin: localStorage.getItem(LOCAL_ADMIN_PIN_KEY) || '1234',
+            isPairedMemberDevice: localStorage.getItem(LOCAL_PAIRED_MEMBER_LOCK_KEY) === '1',
             memberDirectory: { 'lin@gmail.com': '林監工', 'wang@gmail.com': '王設計師' },
             savedMembers: [],
             currentUser: { name: '主帳號（管理者）', email: 'owner@gmail.com', role: 'owner' },
@@ -1107,7 +1122,11 @@
             // 左上角工地工程牌標籤
             ctx.fillStyle = accentColor;
             ctx.beginPath();
-            ctx.roundRect(36, 32, 260, 44, 10);
+            if (typeof ctx.roundRect === 'function') {
+                ctx.roundRect(36, 32, 260, 44, 10);
+            } else {
+                ctx.rect(36, 32, 260, 44);
+            }
             ctx.fill();
             ctx.fillStyle = '#ffffff';
             ctx.font = 'bold 21px "Noto Sans TC", sans-serif';
@@ -1149,9 +1168,13 @@
 
         function populateRichSimulationData() {
             state.ownerProfile = { name: '主帳號（管理者）', email: 'owner@gmail.com' };
+            state.adminPin = '1234';
+            state.isPairedMemberDevice = false;
             state.memberDirectory = { 'lin@gmail.com': '林監工', 'wang@gmail.com': '王設計師' };
             state.savedMembers = [];
             saveLocalOwner();
+            saveLocalAdminPin();
+            localStorage.removeItem(LOCAL_PAIRED_MEMBER_LOCK_KEY);
             saveLocalMemberNames();
             saveLocalSavedMembers();
 
@@ -1280,7 +1303,18 @@
         }
         function isOwnerAccount() {
             if (!state.currentUser) return false;
-            return state.currentUser.role === 'owner' || getCurrentUserEmail() === getOwnerEmail();
+            return state.currentUser.role === 'owner';
+        }
+        function requireOwnerPermission(actionName = '此管理功能') {
+            if (isOwnerAccount()) return true;
+            showToast(`🔒 「${actionName}」僅限主管理者使用`, 'error');
+            return false;
+        }
+        function getAdminPin() {
+            return String(state.adminPin || '1234').trim() || '1234';
+        }
+        function saveLocalAdminPin() {
+            try { localStorage.setItem(LOCAL_ADMIN_PIN_KEY, getAdminPin()); } catch (e) {}
         }
         function getVisibleSites() {
             if (isOwnerAccount()) return state.sites;
@@ -1315,6 +1349,10 @@
         function saveLocalSavedMembers() { try { localStorage.setItem(LOCAL_SAVED_MEMBERS_KEY, JSON.stringify(state.savedMembers)); } catch (e) {} }
 
         function loadLocalData() {
+            try {
+                const savedPin = localStorage.getItem(LOCAL_ADMIN_PIN_KEY);
+                if (savedPin && String(savedPin).trim()) state.adminPin = String(savedPin).trim();
+            } catch (e) {}
             try {
                 const op = JSON.parse(localStorage.getItem(LOCAL_OWNER_KEY) || 'null');
                 if (op && op.name && op.email) state.ownerProfile = { name: String(op.name).trim(), email: String(op.email).trim() };
@@ -1410,10 +1448,16 @@
             const topBtn = document.getElementById('btnHeaderDriveFolderTop');
             const pBanner = document.getElementById('photoCloudBanner');
             const pText = document.getElementById('photoCloudBannerText');
+            const goSetupBtn = document.getElementById('btnGoDriveSetup');
+            const ownerMode = isOwnerAccount();
+
+            if (goSetupBtn) goSetupBtn.classList.toggle('hidden', !ownerMode);
+
             if (status === 'connected') {
                 dot.className = 'w-2 h-2 rounded-full bg-emerald-500 shrink-0';
                 text.textContent = customText || `已同步主要者雲端 (${String(new Date().getHours()).padStart(2, '0')}:${String(new Date().getMinutes()).padStart(2, '0')})`;
-                if (state.driveFolderUrl && hBtn) { hBtn.href = state.driveFolderUrl; hBtn.classList.remove('hidden'); hBtn.classList.add('inline-flex'); }
+                if (state.driveFolderUrl && hBtn && ownerMode) { hBtn.href = state.driveFolderUrl; hBtn.classList.remove('hidden'); hBtn.classList.add('inline-flex'); }
+                else if (hBtn) { hBtn.classList.add('hidden'); hBtn.classList.remove('inline-flex'); }
                 if (state.driveFolderUrl && topBtn) { topBtn.href = state.driveFolderUrl; }
                 if (pBanner && pText) {
                     pBanner.className = 'mb-2.5 px-3 py-2 rounded-xl text-xs flex items-center justify-between gap-2 bg-emerald-50 border border-emerald-200/80 text-emerald-800';
@@ -1428,6 +1472,12 @@
             } else {
                 dot.className = 'w-2 h-2 rounded-full bg-blue-500 shrink-0';
                 text.textContent = customText || '模擬預覽模式（資料自動暫存於瀏覽器）';
+                if (pBanner && pText) {
+                    pBanner.className = 'mb-2.5 px-3 py-2 rounded-xl text-xs flex items-center justify-between gap-2 bg-amber-50 border border-amber-200/80 text-amber-800';
+                    pText.textContent = ownerMode
+                        ? '尚未連線主要者雲端硬碟，目前照片安全暫存於本機'
+                        : '目前照片安全暫存於本機（由主管理者統一設定雲端連線）';
+                }
             }
         }
 
@@ -1436,7 +1486,11 @@
             const res = await fetch(state.gasUrl, {
                 method: 'POST',
                 headers: { 'Content-Type': 'text/plain;charset=utf-8' },
-                body: JSON.stringify(Object.assign({}, payload, { token: state.gasToken || '', folderId: state.driveFolderId || '' }))
+                body: JSON.stringify(Object.assign({}, payload, {
+                    token: state.gasToken || '',
+                    folderId: state.driveFolderId || '',
+                    callerRole: isOwnerAccount() ? 'owner' : 'member'
+                }))
             });
             if (!res.ok) throw new Error(`HTTP ${res.status}`);
             const json = await res.json();
@@ -1447,7 +1501,7 @@
         async function syncFromCloud(showFeedback = false) {
             if (!hasCloudChannel()) {
                 if (showFeedback) {
-                    showToast('目前為本機模擬預覽模式，若需跨裝置同步請點「雲端共用設定」', 'info');
+                    showToast(isOwnerAccount() ? '目前為本機模擬預覽模式，若需跨裝置同步請點「雲端共用設定」' : '目前為本機模擬預覽模式，請向主管理者索取「共用配對連結」', 'info');
                 }
                 return false;
             }
@@ -1467,6 +1521,10 @@
                             state.currentUser.email = state.ownerProfile.email;
                             saveLocalUser();
                         }
+                    }
+                    if (res.adminPin && String(res.adminPin).trim()) {
+                        state.adminPin = String(res.adminPin).trim();
+                        saveLocalAdminPin();
                     }
                     if (Array.isArray(res.sites) && res.sites.length > 0) { state.sites = res.sites; saveLocalSites(); }
                     if (Array.isArray(res.notes)) { state.memos = res.notes; saveLocalMemos(); }
@@ -1503,8 +1561,16 @@
             try { await callGasApi({ action: 'deleteNote', id }); updateSyncStatusUI('connected'); } catch (e) {}
         }
         async function pushSitesToCloud() {
-            if (!hasCloudChannel()) return;
-            try { await callGasApi({ action: 'saveSites', sites: state.sites, ownerProfile: state.ownerProfile }); updateSyncStatusUI('connected'); } catch (e) {}
+            if (!hasCloudChannel() || !isOwnerAccount()) return;
+            try {
+                await callGasApi({
+                    action: 'saveSites',
+                    sites: state.sites,
+                    ownerProfile: state.ownerProfile,
+                    adminPin: getAdminPin()
+                });
+                updateSyncStatusUI('connected');
+            } catch (e) {}
         }
         function showCloudExportCard(fileName, fileUrl, folderUrl) {
             document.getElementById('floatingExportFileName').textContent = fileName;
@@ -1515,11 +1581,11 @@
 
         function generateGasScriptCode(token) {
             const safeToken = String(token || '').replace(/'/g, "\\'");
-            return `// 工作月曆｜多工地共用雲端同步 Apps Script 後端（照片自動轉存雲端硬碟增強版）\nconst ACCESS_TOKEN = '${safeToken}';\nconst NOTE_SHEET = '記事資料庫';\nconst SITES_KEY = 'SHARED_SITES_JSON';\nconst OWNER_KEY = 'SHARED_OWNER_JSON';\nconst FOLDER_NAME = '工作月曆_共用照片與報表';\nfunction doPost(e){try{const d=JSON.parse(e.postData.contents||'{}');if(ACCESS_TOKEN&&String(d.token||'')!==ACCESS_TOKEN)return json({status:'error',message:'存取密碼錯誤'});const ss=SpreadsheetApp.getActiveSpreadsheet();const folder=getFolder(d.folderId);const act=d.action||'syncAll';if(act==='syncAll'){return json({status:'ok',sites:getSites(),ownerProfile:getOwner(),notes:readSheetNotes(ss,NOTE_SHEET),folderId:folder.getId(),folderUrl:folder.getUrl()});}if(act==='saveSites'){const p=PropertiesService.getScriptProperties();p.setProperty(SITES_KEY,JSON.stringify(d.sites||[]));if(d.ownerProfile)p.setProperty(OWNER_KEY,JSON.stringify(d.ownerProfile));return json({status:'ok'});}if(act==='saveNote'){return json(upsertNote(ss,folder,d.note||{}));}if(act==='deleteNote'){delNote(ss,d.id);return json({status:'ok'});}if(act==='uploadBinaryFile'){const b=Utilities.newBlob(Utilities.base64Decode(d.base64Data||''),d.mimeType||'application/octet-stream',d.fileName||'file');const f=folder.createFile(b);return json({status:'ok',fileName:f.getName(),fileUrl:f.getUrl(),folderUrl:folder.getUrl()});}if(act==='exportReportPdf'){const f=folder.createFile(Utilities.newBlob(String(d.html||''),'text/html','r.html').getAs('application/pdf').setName(d.fileName||'cal.pdf'));return json({status:'ok',fileName:f.getName(),fileUrl:f.getUrl(),folderUrl:folder.getUrl()});}return json({status:'error',message:'未知指令'});}catch(err){return json({status:'error',message:err.toString()});}}\nfunction json(o){return ContentService.createTextOutput(JSON.stringify(o)).setMimeType(ContentService.MimeType.JSON);}\nfunction getFolder(id){if(id){try{return DriveApp.getFolderById(id);}catch(e){}}const it=DriveApp.getFoldersByName(FOLDER_NAME);return it.hasNext()?it.next():DriveApp.createFolder(FOLDER_NAME);}\nfunction getSites(){try{return JSON.parse(PropertiesService.getScriptProperties().getProperty(SITES_KEY)||'[]');}catch(e){return[];}}\nfunction getOwner(){try{return JSON.parse(PropertiesService.getScriptProperties().getProperty(OWNER_KEY)||'null');}catch(e){return null;}}\nfunction getSheet(ss,name){let s=ss.getSheetByName(name);if(!s){s=ss.insertSheet(name);s.appendRow(['ID','日期','時間','工地案名','標題','內容','狀態','編輯者','信箱','完成時間','照片JSON']);}return s;}\nfunction readSheetNotes(ss,name){const s=getSheet(ss,name);if(s.getLastRow()<2)return[];return s.getRange(2,1,s.getLastRow()-1,11).getValues().filter(r=>r[0]).map(r=>{let ps=[];try{if(r[10])ps=JSON.parse(String(r[10]));}catch(e){}return{id:String(r[0]),date:String(r[1]),time:String(r[2]||''),siteName:String(r[3]||''),title:String(r[4]||''),content:String(r[5]||''),status:String(r[6]||'待辦'),updatedBy:String(r[7]||''),updatedByEmail:String(r[8]||''),completedAt:String(r[9]||''),photos:ps};});}\nfunction savePhotosToDrive(folder,note){const raw=Array.isArray(note.photos)?note.photos:[];return raw.map((p,idx)=>{const u=String(p.localDataUrl||p.url||'');if(u.indexOf('data:image')===0){const parts=u.split(',');const mime=(parts[0].match(/:(.*?);/)||[])[1]||'image/jpeg';const blob=Utilities.newBlob(Utilities.base64Decode(parts[1]),mime,(note.date||'photo')+'_'+(note.id||'')+'_'+idx+'.jpg');const f=folder.createFile(blob);f.setSharing(DriveApp.Access.ANYONE_WITH_LINK,DriveApp.Permission.VIEW);return{driveFileId:f.getId(),driveFileUrl:f.getUrl(),url:'https://lh3.googleusercontent.com/d/'+f.getId()+'=w1000'};}return{driveFileId:p.driveFileId||'',driveFileUrl:p.driveFileUrl||'',url:p.url||''};});}\nfunction upsertNote(ss,folder,n){const s=getSheet(ss,NOTE_SHEET);const cloudPhotos=savePhotosToDrive(folder,n);const row=[n.id,n.date||'',n.time||'',n.siteName||'',n.title||'',n.content||'',n.status||'待辦',n.updatedBy||'',n.updatedByEmail||'',n.completedAt||'',JSON.stringify(cloudPhotos)];if(s.getLastRow()>=2){const ids=s.getRange(2,1,s.getLastRow()-1,1).getValues();for(let i=0;i<ids.length;i++){if(String(ids[i][0])===String(n.id)){s.getRange(i+2,1,1,11).setValues([row]);return{status:'ok',photos:cloudPhotos};}}}s.appendRow(row);return{status:'ok',photos:cloudPhotos};}\nfunction delNote(ss,id){const s=getSheet(ss,NOTE_SHEET);if(s.getLastRow()<2)return;const ids=s.getRange(2,1,s.getLastRow()-1,1).getValues();for(let i=ids.length-1;i>=0;i--){if(String(ids[i][0])===String(id))s.deleteRow(i+2);}}`;
+            return `// 工作月曆｜多工地共用雲端同步 Apps Script 後端（主管理者權限控管＋照片自動轉存版）\nconst ACCESS_TOKEN = '${safeToken}';\nconst NOTE_SHEET = '記事資料庫';\nconst SITES_KEY = 'SHARED_SITES_JSON';\nconst OWNER_KEY = 'SHARED_OWNER_JSON';\nconst ADMIN_PIN_KEY = 'SHARED_ADMIN_PIN';\nconst FOLDER_NAME = '工作月曆_共用照片與報表';\nfunction doPost(e){try{const d=JSON.parse(e.postData.contents||'{}');if(ACCESS_TOKEN&&String(d.token||'')!==ACCESS_TOKEN)return json({status:'error',message:'存取密碼錯誤'});const ss=SpreadsheetApp.getActiveSpreadsheet();const folder=getFolder(d.folderId);const act=d.action||'syncAll';const p=PropertiesService.getScriptProperties();if(act==='syncAll'){return json({status:'ok',sites:getSites(),ownerProfile:getOwner(),adminPin:p.getProperty(ADMIN_PIN_KEY)||'',notes:readSheetNotes(ss,NOTE_SHEET),folderId:folder.getId(),folderUrl:folder.getUrl()});}if(act==='saveSites'){if(d.callerRole!=='owner')return json({status:'error',message:'僅限主管理者可變更工地與成員權限'});p.setProperty(SITES_KEY,JSON.stringify(d.sites||[]));if(d.ownerProfile)p.setProperty(OWNER_KEY,JSON.stringify(d.ownerProfile));if(d.adminPin)p.setProperty(ADMIN_PIN_KEY,String(d.adminPin));return json({status:'ok'});}if(act==='saveNote'){return json(upsertNote(ss,folder,d.note||{}));}if(act==='deleteNote'){delNote(ss,d.id);return json({status:'ok'});}if(act==='uploadBinaryFile'){const b=Utilities.newBlob(Utilities.base64Decode(d.base64Data||''),d.mimeType||'application/octet-stream',d.fileName||'file');const f=folder.createFile(b);return json({status:'ok',fileName:f.getName(),fileUrl:f.getUrl(),folderUrl:folder.getUrl()});}if(act==='exportReportPdf'){const f=folder.createFile(Utilities.newBlob(String(d.html||''),'text/html','r.html').getAs('application/pdf').setName(d.fileName||'cal.pdf'));return json({status:'ok',fileName:f.getName(),fileUrl:f.getUrl(),folderUrl:folder.getUrl()});}return json({status:'error',message:'未知指令'});}catch(err){return json({status:'error',message:err.toString()});}}\nfunction json(o){return ContentService.createTextOutput(JSON.stringify(o)).setMimeType(ContentService.MimeType.JSON);}\nfunction getFolder(id){if(id){try{return DriveApp.getFolderById(id);}catch(e){}}const it=DriveApp.getFoldersByName(FOLDER_NAME);return it.hasNext()?it.next():DriveApp.createFolder(FOLDER_NAME);}\nfunction getSites(){try{return JSON.parse(PropertiesService.getScriptProperties().getProperty(SITES_KEY)||'[]');}catch(e){return[];}}\nfunction getOwner(){try{return JSON.parse(PropertiesService.getScriptProperties().getProperty(OWNER_KEY)||'null');}catch(e){return null;}}\nfunction getSheet(ss,name){let s=ss.getSheetByName(name);if(!s){s=ss.insertSheet(name);s.appendRow(['ID','日期','時間','工地案名','標題','內容','狀態','編輯者','信箱','完成時間','照片JSON']);}return s;}\nfunction readSheetNotes(ss,name){const s=getSheet(ss,name);if(s.getLastRow()<2)return[];return s.getRange(2,1,s.getLastRow()-1,11).getValues().filter(r=>r[0]).map(r=>{let ps=[];try{if(r[10])ps=JSON.parse(String(r[10]));}catch(e){}return{id:String(r[0]),date:String(r[1]),time:String(r[2]||''),siteName:String(r[3]||''),title:String(r[4]||''),content:String(r[5]||''),status:String(r[6]||'待辦'),updatedBy:String(r[7]||''),updatedByEmail:String(r[8]||''),completedAt:String(r[9]||''),photos:ps};});}\nfunction savePhotosToDrive(folder,note){const raw=Array.isArray(note.photos)?note.photos:[];return raw.map((p,idx)=>{const u=String(p.localDataUrl||p.url||'');if(u.indexOf('data:image')===0){const parts=u.split(',');const mime=(parts[0].match(/:(.*?);/)||[])[1]||'image/jpeg';const blob=Utilities.newBlob(Utilities.base64Decode(parts[1]),mime,(note.date||'photo')+'_'+(note.id||'')+'_'+idx+'.jpg');const f=folder.createFile(blob);f.setSharing(DriveApp.Access.ANYONE_WITH_LINK,DriveApp.Permission.VIEW);return{driveFileId:f.getId(),driveFileUrl:f.getUrl(),url:'https://lh3.googleusercontent.com/d/'+f.getId()+'=w1000'};}return{driveFileId:p.driveFileId||'',driveFileUrl:p.driveFileUrl||'',url:p.url||''};});}\nfunction upsertNote(ss,folder,n){const s=getSheet(ss,NOTE_SHEET);const cloudPhotos=savePhotosToDrive(folder,n);const row=[n.id,n.date||'',n.time||'',n.siteName||'',n.title||'',n.content||'',n.status||'待辦',n.updatedBy||'',n.updatedByEmail||'',n.completedAt||'',JSON.stringify(cloudPhotos)];if(s.getLastRow()>=2){const ids=s.getRange(2,1,s.getLastRow()-1,1).getValues();for(let i=0;i<ids.length;i++){if(String(ids[i][0])===String(n.id)){s.getRange(i+2,1,1,11).setValues([row]);return{status:'ok',photos:cloudPhotos};}}}s.appendRow(row);return{status:'ok',photos:cloudPhotos};}\nfunction delNote(ss,id){const s=getSheet(ss,NOTE_SHEET);if(s.getLastRow()<2)return;const ids=s.getRange(2,1,s.getLastRow()-1,1).getValues();for(let i=ids.length-1;i>=0;i--){if(String(ids[i][0])===String(id))s.deleteRow(i+2);}}`;
         }
 
         // ==========================================
-        // 5. 介面渲染（月曆、個人記事、工地管理、動態成員切換、綜合查詢）
+        // 5. 介面渲染（含主管理者專屬按鈕顯示/隱藏控制）
         // ==========================================
         function initYearMonthSelectors() {
             const base = nowObj.getFullYear();
@@ -1531,17 +1597,39 @@
         }
 
         function renderUserUI() {
+            const ownerMode = isOwnerAccount();
             const nameEl = document.getElementById('headerUserName');
             const avEl = document.getElementById('headerUserAvatar');
             const pHint = document.getElementById('personalOwnerHint');
-            if (nameEl) nameEl.textContent = state.currentUser?.name || '未登入';
+            const btnManageSites = document.getElementById('btnManageSites');
+            const btnOpenSettings = document.getElementById('btnOpenSettings');
+            const btnDriveTop = document.getElementById('btnHeaderDriveFolderTop');
+            const btnDriveSub = document.getElementById('btnHeaderDriveFolder');
+            const btnGoDriveSetup = document.getElementById('btnGoDriveSetup');
+            const resetRow = document.getElementById('ownerResetDemoRow');
+
+            if (nameEl) nameEl.textContent = (ownerMode ? '👑 ' : '') + (state.currentUser?.name || '未登入');
             if (avEl) {
                 avEl.textContent = (state.currentUser?.name || '主').slice(0, 1);
-                avEl.className = isOwnerAccount()
+                avEl.className = ownerMode
                     ? 'w-5 h-5 rounded-full bg-teal-600 text-white text-[10px] font-bold flex items-center justify-center shrink-0'
                     : 'w-5 h-5 rounded-full bg-indigo-600 text-white text-[10px] font-bold flex items-center justify-center shrink-0';
             }
             if (pHint) pHint.textContent = `${state.currentUser?.name || ''} 專屬・與工地完全分開`;
+
+            // 嚴格權限隔離：非主管理者隱藏「管理工地案名」、「雲端共用設定」、「開啟主帳號雲端資料夾」與「重置範例」
+            if (btnManageSites) btnManageSites.classList.toggle('hidden', !ownerMode);
+            if (btnOpenSettings) btnOpenSettings.classList.toggle('hidden', !ownerMode);
+            if (btnDriveTop) {
+                btnDriveTop.classList.toggle('hidden', !ownerMode);
+                btnDriveTop.classList.toggle('inline-flex', ownerMode);
+            }
+            if (btnDriveSub && !ownerMode) {
+                btnDriveSub.classList.add('hidden');
+                btnDriveSub.classList.remove('inline-flex');
+            }
+            if (btnGoDriveSetup) btnGoDriveSetup.classList.toggle('hidden', !ownerMode);
+            if (resetRow) resetRow.classList.toggle('hidden', !ownerMode);
 
             const vis = getVisibleSites();
             if (state.activeSiteFilter !== 'ALL' && !vis.some(s => s.name === state.activeSiteFilter)) {
@@ -1549,7 +1637,6 @@
             }
         }
 
-        // 登入彈窗內的角色切換與動態成員按鈕（完全根據實際指派信箱產生，無殘留假帳號，可一鍵刪除）
         const KNOWN_MEMBER_ICONS = {
             'lin@gmail.com': { icon: '👷', badgeClass: 'bg-indigo-50 text-indigo-800 border-indigo-200 hover:bg-indigo-100' },
             'wang@gmail.com': { icon: '📐', badgeClass: 'bg-amber-50 text-amber-800 border-amber-200 hover:bg-amber-100' },
@@ -1561,16 +1648,58 @@
             const btnOwner = document.getElementById('btnRoleSelectOwner');
             const btnMember = document.getElementById('btnRoleSelectMember');
             const hint = document.getElementById('roleHelperHint');
+            const pinWrap = document.getElementById('adminPinFieldWrap');
+            const pinLabel = document.getElementById('labelAdminPin');
+            const pinInput = document.getElementById('inputAdminPin');
+            const pinHelp = document.getElementById('adminPinHelperText');
+            const submitBtn = document.getElementById('btnSubmitMemberLogin');
             if (!roleInput || !btnOwner || !btnMember) return;
 
+            const currentlyOwner = isOwnerAccount();
             roleInput.value = role === 'owner' ? 'owner' : 'member';
+
             if (role === 'owner') {
                 btnOwner.className = 'px-2.5 py-2 rounded-lg text-xs font-bold transition-all bg-white text-teal-800 shadow-sm flex items-center justify-center gap-1';
                 btnMember.className = 'px-2.5 py-2 rounded-lg text-xs font-semibold transition-all text-slate-600 hover:text-slate-900 flex items-center justify-center gap-1';
-                if (hint) {
-                    hint.textContent = '主帳號可管理並查看全部工地；直接修改下方姓名與信箱並按儲存，即可永久更新主帳號資訊。';
-                    hint.className = 'text-[11px] text-teal-700 mt-1.5 font-medium leading-relaxed';
+                if (pinWrap) pinWrap.classList.remove('hidden');
+
+                if (currentlyOwner) {
+                    // 目前已經是主管理者：允許直接檢視/修改管理密碼與主帳號姓名信箱
+                    if (hint) {
+                        hint.textContent = '目前您已登入為主管理者，可管理工地案名、指派成員與設定雲端同步。';
+                        hint.className = 'text-[11px] text-teal-700 mt-1.5 font-medium leading-relaxed';
+                    }
+                    if (pinLabel) pinLabel.textContent = '🔒 設定 / 修改主管理者密碼';
+                    if (pinInput) {
+                        pinInput.type = 'text';
+                        pinInput.value = getAdminPin();
+                        pinInput.placeholder = '設定您的主管理者專屬密碼';
+                    }
+                    if (pinHelp) {
+                        pinHelp.innerHTML = '其他成員若點選切換至「主帳號（管理者）」，必須輸入此密碼才能解鎖管理權限。';
+                    }
+                    if (submitBtn) submitBtn.textContent = '儲存主管理者資訊與密碼';
+                } else {
+                    // 目前是一般成員：欲切換成主管理者，必須驗證密碼！
+                    if (hint) {
+                        hint.textContent = '🔒 主管理者具備新增/刪除工地與雲端設定權限，請輸入「主管理者密碼」驗證身分。';
+                        hint.className = 'text-[11px] text-amber-700 mt-1.5 font-semibold leading-relaxed';
+                    }
+                    if (pinLabel) pinLabel.textContent = '🔒 請輸入主管理者密碼驗證';
+                    if (pinInput) {
+                        pinInput.type = 'password';
+                        pinInput.value = '';
+                        pinInput.placeholder = '請輸入主管理者密碼';
+                    }
+                    if (pinHelp) {
+                        const demoHint = (!hasCloudChannel() && !state.isPairedMemberDevice && getAdminPin() === '1234')
+                            ? '（本機預覽模擬預設密碼為 <b>1234</b>）'
+                            : '（若您是一般共用成員，請切換回上方「👷 共用成員」登入您自己的信箱）';
+                        pinHelp.innerHTML = `未授權成員無法切換為主管理者 ${demoHint}`;
+                    }
+                    if (submitBtn) submitBtn.textContent = '驗證密碼並以主管理者登入';
                 }
+
                 if (fillDefaults) {
                     document.getElementById('inputMemberName').value = state.ownerProfile?.name || '主帳號（管理者）';
                     document.getElementById('inputMemberEmail').value = state.ownerProfile?.email || 'owner@gmail.com';
@@ -1578,11 +1707,13 @@
             } else {
                 btnMember.className = 'px-2.5 py-2 rounded-lg text-xs font-bold transition-all bg-white text-indigo-700 shadow-sm flex items-center justify-center gap-1';
                 btnOwner.className = 'px-2.5 py-2 rounded-lg text-xs font-semibold transition-all text-slate-600 hover:text-slate-900 flex items-center justify-center gap-1';
+                if (pinWrap) pinWrap.classList.add('hidden');
                 if (hint) {
-                    hint.textContent = '共用成員僅會看到被指派該信箱的工地月曆，並擁有獨立的個人記事空間。';
+                    hint.textContent = '共用成員僅會看到被指派該信箱的工地月曆（無新增/刪除案名權限），並擁有獨立個人記事。';
                     hint.className = 'text-[11px] text-indigo-600 mt-1.5 font-medium leading-relaxed';
                 }
-                if (fillDefaults && isOwnerAccount()) {
+                if (submitBtn) submitBtn.textContent = '儲存並以此成員身分登入';
+                if (fillDefaults && currentlyOwner) {
                     document.getElementById('inputMemberName').value = '';
                     document.getElementById('inputMemberEmail').value = '';
                 }
@@ -1591,13 +1722,20 @@
 
         function renderQuickLoginButtons() {
             const container = document.getElementById('quickLoginButtonsContainer');
+            const sectionHint = document.getElementById('quickSwitchSectionHint');
             if (!container) return;
 
+            const currentlyOwner = isOwnerAccount();
             const ownerEmail = getOwnerEmail();
             const ownerName = state.ownerProfile?.name || '主帳號（管理者）';
             const ownerDisplayEmail = state.ownerProfile?.email || 'owner@gmail.com';
 
-            // 僅收集目前有被至少一個工地指派的信箱，以及使用者主動新增登入過的共用成員（绝不殘留已被移除工地的王設計師！）
+            if (sectionHint) {
+                sectionHint.textContent = currentlyOwner
+                    ? '快速切換帳號（即時反映最新指派工地，主管理者可點成員右側 ✕ 直接移除）：'
+                    : '快速切換帳號（切換回主管理者需輸入管理密碼）：';
+            }
+
             const emailSet = new Set();
             state.sites.forEach(s => {
                 (s.members || []).forEach(em => {
@@ -1611,13 +1749,18 @@
             });
 
             const currentEmail = getCurrentUserEmail();
-            const ownerActiveRing = isOwnerAccount() ? 'ring-2 ring-teal-500 ring-offset-1' : '';
+            const ownerActiveRing = currentlyOwner ? 'ring-2 ring-teal-500 ring-offset-1' : '';
             const ownerPayload = JSON.stringify({ name: ownerName, email: ownerDisplayEmail, role: 'owner' });
             const ownerMailTag = ownerEmail !== 'owner@gmail.com' ? ` ${ownerDisplayEmail}` : '';
+            const lockIcon = currentlyOwner ? '👑' : '🔒';
 
-            let html = `<button type="button" data-quick-login='${escapeHTML(ownerPayload)}' class="px-2.5 py-1.5 rounded-lg text-xs font-semibold bg-teal-50 text-teal-800 border border-teal-200 hover:bg-teal-100 transition-all ${ownerActiveRing}">👑 ${escapeHTML(ownerName)}${escapeHTML(ownerMailTag)}（看全部 ${state.sites.length} 個工地）</button>`;
+            let html = `<button type="button" data-quick-login='${escapeHTML(ownerPayload)}' class="px-2.5 py-1.5 rounded-lg text-xs font-semibold bg-teal-50 text-teal-800 border border-teal-200 hover:bg-teal-100 transition-all ${ownerActiveRing}">${lockIcon} ${escapeHTML(ownerName)}${escapeHTML(ownerMailTag)}（主管理者）</button>`;
 
+            // 若是透過配對連結進入的一般成員手機，只顯示主管理者鎖頭按鈕與他自己曾登入過的帳號，不暴露其他無關同事名單；若在本機預覽或主管理者模式則顯示完整指派名單方便管理與模擬測試
             Array.from(emailSet).forEach(email => {
+                if (!currentlyOwner && state.isPairedMemberDevice && email !== currentEmail && !(state.savedMembers || []).includes(email)) {
+                    return;
+                }
                 const assignedSites = state.sites
                     .filter(s => (s.members || []).some(m => String(m || '').trim().toLowerCase() === email))
                     .map(s => s.name);
@@ -1630,14 +1773,19 @@
                 const badgeClass = styleMeta ? styleMeta.badgeClass : 'bg-purple-50 text-purple-800 border-purple-200 hover:bg-purple-100';
                 const siteDesc = assignedSites.length > 0 ? assignedSites.join('＋') : '尚未指派工地';
                 const emailHint = ` ${email}`;
-                const activeRing = (!isOwnerAccount() && currentEmail === email) ? 'ring-2 ring-indigo-500 ring-offset-1' : '';
+                const activeRing = (!currentlyOwner && currentEmail === email) ? 'ring-2 ring-indigo-500 ring-offset-1' : '';
                 const payload = JSON.stringify({ name: displayName, email, role: 'member' });
+
+                // 只有主管理者看得到右側的 ✕ 刪除成員按鈕！
+                const deleteBtnHtml = currentlyOwner
+                    ? `<button type="button" data-remove-member-email="${escapeHTML(email)}" title="刪除此成員並從所有工地移除指派" class="px-2 py-1.5 border-l border-current/15 opacity-60 hover:opacity-100 hover:bg-rose-600 hover:text-white transition-colors font-bold">✕</button>`
+                    : '';
 
                 html += `<div class="inline-flex items-center rounded-lg border text-xs font-semibold transition-all overflow-hidden ${badgeClass} ${activeRing}">
                     <button type="button" data-quick-login='${escapeHTML(payload)}' class="px-2.5 py-1.5 text-left flex items-center gap-1">
                         <span>${icon} ${escapeHTML(displayName)}${escapeHTML(emailHint)}（${escapeHTML(siteDesc)}）</span>
                     </button>
-                    <button type="button" data-remove-member-email="${escapeHTML(email)}" title="刪除此成員並從所有工地移除指派" class="px-2 py-1.5 border-l border-current/15 opacity-60 hover:opacity-100 hover:bg-rose-600 hover:text-white transition-colors font-bold">✕</button>
+                    ${deleteBtnHtml}
                 </div>`;
             });
 
@@ -1650,7 +1798,7 @@
             const bar = document.getElementById('siteFilterBar');
             if (bar) {
                 if (visibleSites.length === 0) {
-                    bar.innerHTML = `<span class="text-xs font-semibold text-amber-700 bg-amber-50 px-3 py-1 rounded-full border border-amber-200">此帳號（${escapeHTML(state.currentUser?.email || '')}）尚未被指派任何工地，請切換回主帳號於「管理工地案名」加入您的信箱</span>`;
+                    bar.innerHTML = `<span class="text-xs font-semibold text-amber-700 bg-amber-50 px-3 py-1 rounded-full border border-amber-200">此帳號（${escapeHTML(state.currentUser?.email || '')}）尚未被指派任何工地，請由主管理者於「管理工地案名」加入您的信箱</span>`;
                 } else {
                     const allBtn = `<button type="button" data-filter-site="ALL" class="px-3 py-1 rounded-full text-xs font-bold transition-all ${state.activeSiteFilter === 'ALL' ? 'bg-slate-900 text-white shadow-sm' : 'bg-slate-100 text-slate-600 hover:bg-slate-200'}">${isOwnerAccount() ? '全部工地' : '我的工地'} (${accessibleMemos.length})</button>`;
                     const siteBtns = visibleSites.map(s => {
@@ -1697,9 +1845,9 @@
                 </div>
             `).join('');
         }
-
-        // 從管理工地彈窗讀取所有輸入框並儲存
+        // 從管理工地彈窗讀取所有輸入框並儲存（僅限主管理者）
         function collectAndSaveSiteChangesFromModal(closeAfterSave = true) {
+            if (!requireOwnerPermission('管理工地案名與指派權限')) return;
             const rows = document.querySelectorAll('#sitesManageList [data-site-row]');
             rows.forEach(row => {
                 const idx = Number(row.getAttribute('data-site-row'));
@@ -2193,39 +2341,12 @@
                     return;
                 }
                 const img = e.target.closest('[data-lightbox-url]');
-                if (img) openLightbox(img.getAttribute('data-lightbox-url'), img.getAttribute('data-lightbox-cap'));
+                if (img) openLightbox(img.getAttribute('data-lightbox-url'), img.getAttribute('data-lightbox-cap'), img.getAttribute('data-lightbox-drive'));
             });
 
-            // 工地月曆切換
-            document.getElementById('btnPrevMonth').addEventListener('click', () => {
-                if (state.currentMonth === 0) { state.currentMonth = 11; state.currentYear--; } else state.currentMonth--;
-                renderCalendar();
-            });
-            document.getElementById('btnNextMonth').addEventListener('click', () => {
-                if (state.currentMonth === 11) { state.currentMonth = 0; state.currentYear++; } else state.currentMonth++;
-                renderCalendar();
-            });
-            document.getElementById('selectYear').addEventListener('change', e => { state.currentYear = Number(e.target.value); renderCalendar(); });
-            document.getElementById('selectMonth').addEventListener('change', e => { state.currentMonth = Number(e.target.value); renderCalendar(); });
-            document.getElementById('calendarGrid').addEventListener('click', e => {
-                const cell = e.target.closest('[data-cal-date]');
-                if (!cell) return;
-                state.selectedDate = cell.getAttribute('data-cal-date');
-                const d = parseDateStr(state.selectedDate);
-                state.currentYear = d.getFullYear(); state.currentMonth = d.getMonth();
-                renderCalendar(); renderDailyPanel();
-            });
-
-            // 工地篩選膠囊列
-            document.getElementById('siteFilterBar').addEventListener('click', e => {
-                const btn = e.target.closest('[data-filter-site]');
-                if (!btn) return;
-                state.activeSiteFilter = btn.getAttribute('data-filter-site');
-                renderSiteControls(); renderCalendar(); renderDailyPanel();
-            });
-
-            // 管理工地案名彈窗
+            // 管理工地案名彈窗（嚴格限制僅主管理者可開啟與編輯）
             document.getElementById('btnManageSites').addEventListener('click', () => {
+                if (!requireOwnerPermission('管理工地案名')) return;
                 renderSitesManageList();
                 openModalById('sitesModal');
             });
@@ -2235,7 +2356,7 @@
 
             document.getElementById('addSiteForm').addEventListener('submit', e => {
                 e.preventDefault();
-                // 先保留目前清單中已修改但尚未按儲存的文字
+                if (!requireOwnerPermission('新增工地案名')) return;
                 collectAndSaveSiteChangesFromModal(false);
                 const name = document.getElementById('inputNewSiteName').value.trim();
                 const color = document.getElementById('inputNewSiteColor').value || '#0d9488';
@@ -2252,6 +2373,7 @@
             document.getElementById('sitesManageList').addEventListener('click', e => {
                 const del = e.target.closest('[data-del-site-idx]');
                 if (!del) return;
+                if (!requireOwnerPermission('刪除工地案名')) return;
                 collectAndSaveSiteChangesFromModal(false);
                 const idx = Number(del.getAttribute('data-del-site-idx'));
                 if (state.sites.length <= 1) { showToast('至少需保留一個工地案名', 'error'); return; }
@@ -2261,7 +2383,7 @@
                 showToast(`已刪除工地「${removed.name}」`, 'info');
             });
 
-            // 成員登入／主帳號修改／刪除成員彈窗
+            // 成員登入／主帳號密碼驗證與修改／刪除成員彈窗
             document.getElementById('btnOpenAccountModal').addEventListener('click', () => {
                 const currentlyOwner = isOwnerAccount();
                 updateAccountRoleToggleUI(currentlyOwner ? 'owner' : 'member', false);
@@ -2274,7 +2396,12 @@
                 renderQuickLoginButtons();
                 openModalById('accountModal');
             });
-            document.getElementById('btnRoleSelectOwner').addEventListener('click', () => updateAccountRoleToggleUI('owner', true));
+            document.getElementById('btnRoleSelectOwner').addEventListener('click', () => {
+                updateAccountRoleToggleUI('owner', true);
+                if (!isOwnerAccount()) {
+                    setTimeout(() => document.getElementById('inputAdminPin')?.focus(), 50);
+                }
+            });
             document.getElementById('btnRoleSelectMember').addEventListener('click', () => updateAccountRoleToggleUI('member', true));
             document.getElementById('btnCloseAccountModal').addEventListener('click', () => closeModalById('accountModal'));
 
@@ -2283,9 +2410,27 @@
                 const nameVal = document.getElementById('inputMemberName').value.trim();
                 const emailVal = document.getElementById('inputMemberEmail').value.trim();
                 const selectedRole = document.getElementById('inputMemberRole').value === 'owner' ? 'owner' : 'member';
+                const pinVal = String(document.getElementById('inputAdminPin')?.value || '').trim();
                 if (!nameVal || !emailVal) return;
 
                 if (selectedRole === 'owner') {
+                    // 若目前並非主管理者，必須先通過「主管理者密碼」驗證才能取得管理權限！
+                    if (!isOwnerAccount()) {
+                        if (pinVal !== getAdminPin()) {
+                            showToast('❌ 主管理者密碼錯誤，無法切換為主管理者身分！', 'error');
+                            document.getElementById('inputAdminPin')?.focus();
+                            return;
+                        }
+                    } else {
+                        // 目前已是主管理者，允許直接更新管理密碼
+                        if (!pinVal) {
+                            showToast('主管理者密碼不可為空白', 'error');
+                            return;
+                        }
+                        state.adminPin = pinVal;
+                        saveLocalAdminPin();
+                    }
+
                     state.ownerProfile = { name: nameVal, email: emailVal };
                     state.currentUser = { name: nameVal, email: emailVal, role: 'owner' };
                     const cleanOwner = emailVal.toLowerCase();
@@ -2296,8 +2441,9 @@
                     pushSitesToCloud();
                     state.activeSiteFilter = 'ALL';
                     renderAll();
+                    updateSyncStatusUI(hasCloudChannel() ? 'connected' : 'local');
                     closeModalById('accountModal');
-                    showToast(`已更新主帳號為：${nameVal} (${emailVal})`, 'success');
+                    showToast(`👑 已以主管理者身分登入：${nameVal}`, 'success');
                 } else {
                     const cleanEmail = emailVal.toLowerCase();
                     state.memberDirectory[cleanEmail] = nameVal;
@@ -2308,17 +2454,19 @@
                     saveLocalUser();
                     state.activeSiteFilter = 'ALL';
                     renderAll();
+                    updateSyncStatusUI(hasCloudChannel() ? 'connected' : 'local');
                     closeModalById('accountModal');
                     const visCount = getVisibleSites().length;
-                    showToast(`已切換登入者為：${nameVal}（可檢視 ${visCount} 個工地）`, 'success');
+                    showToast(`已切換為共用成員：${nameVal}（可檢視 ${visCount} 個指派工地）`, 'success');
                 }
             });
 
             document.getElementById('quickLoginButtonsContainer').addEventListener('click', e => {
-                // 處理成員右側 ✕ 刪除按鈕
+                // 處理成員右側 ✕ 刪除按鈕（僅限主管理者）
                 const rmBtn = e.target.closest('[data-remove-member-email]');
                 if (rmBtn) {
                     e.stopPropagation();
+                    if (!requireOwnerPermission('刪除共用成員')) return;
                     const targetEmail = String(rmBtn.getAttribute('data-remove-member-email') || '').trim().toLowerCase();
                     if (!targetEmail) return;
                     const removedName = state.memberDirectory?.[targetEmail] || targetEmail;
@@ -2334,16 +2482,6 @@
                     saveLocalMemberNames();
                     saveLocalSites();
                     pushSitesToCloud();
-
-                    if (!isOwnerAccount() && getCurrentUserEmail() === targetEmail) {
-                        state.currentUser = {
-                            name: state.ownerProfile.name,
-                            email: state.ownerProfile.email,
-                            role: 'owner'
-                        };
-                        state.activeSiteFilter = 'ALL';
-                        saveLocalUser();
-                    }
                     renderAll();
                     showToast(`已刪除成員「${removedName}」並移除其工地指派`, 'info');
                     return;
@@ -2352,16 +2490,28 @@
                 // 處理快速切換角色
                 const btn = e.target.closest('[data-quick-login]');
                 if (!btn) return;
-                state.currentUser = JSON.parse(btn.getAttribute('data-quick-login'));
+                const targetUser = JSON.parse(btn.getAttribute('data-quick-login'));
+
+                // 若目前是一般成員、想點快速按鈕切回主管理者 -> 強制導向上方輸入管理密碼，不可無密碼直接切換！
+                if (targetUser.role === 'owner' && !isOwnerAccount()) {
+                    updateAccountRoleToggleUI('owner', true);
+                    document.getElementById('inputAdminPin')?.focus();
+                    showToast('🔒 請輸入「主管理者密碼」後按登入以切換回主管理者', 'info');
+                    return;
+                }
+
+                state.currentUser = targetUser;
                 state.activeSiteFilter = 'ALL';
                 saveLocalUser();
                 renderAll();
+                updateSyncStatusUI(hasCloudChannel() ? 'connected' : 'local');
                 closeModalById('accountModal');
                 const visCount = getVisibleSites().length;
                 showToast(`已切換身分為「${state.currentUser.name}」（可檢視 ${visCount} 個工地）`, 'success');
             });
 
             document.getElementById('btnResetDemoData').addEventListener('click', () => {
+                if (!requireOwnerPermission('重置範例資料')) return;
                 populateRichSimulationData();
                 state.currentUser = { name: state.ownerProfile.name, email: state.ownerProfile.email, role: 'owner' };
                 state.activeSiteFilter = 'ALL';
@@ -2370,6 +2520,7 @@
                 state.currentMonth = nowObj.getMonth();
                 saveLocalUser();
                 renderAll();
+                updateSyncStatusUI(hasCloudChannel() ? 'connected' : 'local');
                 closeModalById('accountModal');
                 showToast('已重置為預設模擬範例資料！', 'success');
             });
@@ -2425,15 +2576,49 @@
                 if (img) openLightbox(img.getAttribute('data-lightbox-url'), img.getAttribute('data-lightbox-cap'), img.getAttribute('data-lightbox-drive'));
             });
 
+            // 工地共用月曆月份切換與日期點擊
+            document.getElementById('btnPrevMonth').addEventListener('click', () => {
+                if (state.currentMonth === 0) { state.currentMonth = 11; state.currentYear--; } else state.currentMonth--;
+                renderCalendar();
+            });
+            document.getElementById('btnNextMonth').addEventListener('click', () => {
+                if (state.currentMonth === 11) { state.currentMonth = 0; state.currentYear++; } else state.currentMonth++;
+                renderCalendar();
+            });
+            document.getElementById('selectYear').addEventListener('change', e => { state.currentYear = Number(e.target.value); renderCalendar(); });
+            document.getElementById('selectMonth').addEventListener('change', e => { state.currentMonth = Number(e.target.value); renderCalendar(); });
+            document.getElementById('calendarGrid').addEventListener('click', e => {
+                const cell = e.target.closest('[data-cal-date]');
+                if (!cell) return;
+                state.selectedDate = cell.getAttribute('data-cal-date');
+                const d = parseDateStr(state.selectedDate);
+                state.currentYear = d.getFullYear(); state.currentMonth = d.getMonth();
+                renderCalendar(); renderDailyPanel();
+            });
+
+            // 工地篩選膠囊列
+            document.getElementById('siteFilterBar').addEventListener('click', e => {
+                const btn = e.target.closest('[data-filter-site]');
+                if (!btn) return;
+                state.activeSiteFilter = btn.getAttribute('data-filter-site');
+                renderSiteControls(); renderCalendar(); renderDailyPanel();
+            });
+
             // 新增／編輯記事彈窗表單與模擬照片插入
             document.getElementById('btnCloseNoteModal').addEventListener('click', closeNoteModal);
             document.getElementById('btnCancelNoteModal').addEventListener('click', closeNoteModal);
             document.getElementById('inputNoteStatus').addEventListener('change', e => {
                 const isDone = e.target.value === '已完成';
                 document.getElementById('noteCompletedAtRow').classList.toggle('hidden', !isDone);
-                if (isDone && !document.getElementById('inputNoteCompletedAt').value) document.getElementById('inputNoteCompletedAt').value = toDatetimeLocalValue(formatNowTimestamp());
+                if (isDone && !document.getElementById('inputNoteCompletedAt').value) {
+                    document.getElementById('inputNoteCompletedAt').value = toDatetimeLocalValue(formatNowTimestamp());
+                }
             });
-            document.getElementById('btnGoDriveSetup').addEventListener('click', () => { closeNoteModal(); document.getElementById('btnOpenSettings').click(); });
+            document.getElementById('btnGoDriveSetup').addEventListener('click', () => {
+                if (!requireOwnerPermission('雲端共用設定')) return;
+                closeNoteModal();
+                document.getElementById('btnOpenSettings').click();
+            });
             document.getElementById('btnTakePhoto').addEventListener('click', () => document.getElementById('inputCameraPhoto').click());
             document.getElementById('btnChoosePhoto').addEventListener('click', () => document.getElementById('inputAlbumPhoto').click());
             document.getElementById('btnInsertMockPhoto').addEventListener('click', () => {
@@ -2507,11 +2692,15 @@
                 }
                 state.selectedDate = dateVal;
                 const d = parseDateStr(dateVal); state.currentYear = d.getFullYear(); state.currentMonth = d.getMonth();
-                saveLocalMemos(); closeNoteModal(); renderAll(); if (saved) pushMemoToCloud(saved);
+                saveLocalMemos();
+                closeNoteModal();
+                renderAll();
+                if (saved) pushMemoToCloud(saved);
             });
 
-            // 雲端共用設定彈窗（含正常運作的關閉按鈕）
+            // 雲端共用設定彈窗（嚴格限制僅主管理者可開啟與設定）
             document.getElementById('btnOpenSettings').addEventListener('click', () => {
+                if (!requireOwnerPermission('雲端共用設定')) return;
                 document.getElementById('inputGasUrl').value = state.gasUrl || '';
                 document.getElementById('inputGasToken').value = state.gasToken || '';
                 document.getElementById('inputDriveFolderId').value = state.driveFolderId || '';
@@ -2521,6 +2710,7 @@
             });
             document.getElementById('btnCloseSettingsModal').addEventListener('click', () => closeModalById('settingsModal'));
             document.getElementById('btnHeaderDriveFolderTop').addEventListener('click', e => {
+                if (!requireOwnerPermission('開啟主帳號雲端資料夾')) { e.preventDefault(); return; }
                 if (!state.driveFolderUrl) {
                     e.preventDefault();
                     showToast('尚未連線主帳號雲端，可於此設定 Google 雲端資料夾', 'info');
@@ -2528,6 +2718,7 @@
                 }
             });
             document.getElementById('btnSaveGasUrl').addEventListener('click', async () => {
+                if (!requireOwnerPermission('變更雲端連線設定')) return;
                 state.gasUrl = normalizeGasUrl(document.getElementById('inputGasUrl').value);
                 state.gasToken = document.getElementById('inputGasToken').value.trim();
                 state.driveFolderId = extractFolderId(document.getElementById('inputDriveFolderId').value);
@@ -2544,20 +2735,34 @@
             });
             document.getElementById('btnManualSync').addEventListener('click', () => syncFromCloud(true));
             document.getElementById('btnCopyPairingLink').addEventListener('click', () => {
+                if (!requireOwnerPermission('產生共用配對連結')) return;
                 const u = normalizeGasUrl(document.getElementById('inputGasUrl').value || state.gasUrl);
                 if (!u) { showToast('請先填入並儲存主要者 Apps Script 網址', 'error'); return; }
-                const payload = btoa(unescape(encodeURIComponent(JSON.stringify({ u, t: (document.getElementById('inputGasToken').value || state.gasToken || '').trim(), f: extractFolderId(document.getElementById('inputDriveFolderId').value || state.driveFolderId) }))));
+                // 配對連結內含 m:1 標記（讓同事點開時預設進入「👷 共用成員」模式，而非主管理者）以及主管理者密碼供管理員跨裝置驗證
+                const payload = btoa(unescape(encodeURIComponent(JSON.stringify({
+                    u,
+                    t: (document.getElementById('inputGasToken').value || state.gasToken || '').trim(),
+                    f: extractFolderId(document.getElementById('inputDriveFolderId').value || state.driveFolderId),
+                    m: 1,
+                    on: state.ownerProfile?.name || '主帳號（管理者）',
+                    oe: state.ownerProfile?.email || 'owner@gmail.com',
+                    ap: getAdminPin()
+                }))));
                 copyTextFallback(`${window.location.href.split('#')[0]}#sync_config=${payload}`);
             });
             document.getElementById('btnCopyGasCode').addEventListener('click', () => copyTextFallback(generateGasScriptCode(document.getElementById('inputGasToken').value.trim())));
 
-            // JSON 備份匯出與匯入
+            // JSON 備份匯出與匯入（僅限主管理者）
             document.getElementById('btnExportJson').addEventListener('click', () => {
+                if (!requireOwnerPermission('匯出完整備份')) return;
                 const blob = new Blob([JSON.stringify({ appName: '工作月曆_共用多工地_含個人', ownerProfile: state.ownerProfile, sites: state.sites, memos: state.memos, personalMemos: state.personalMemos }, null, 2)], { type: 'application/json' });
                 const url = URL.createObjectURL(blob); const a = document.createElement('a'); a.href = url; a.download = `工作月曆備份_${todayStr}.json`; a.click(); URL.revokeObjectURL(url);
                 showToast('已匯出 JSON 備份檔', 'success');
             });
-            document.getElementById('btnImportJson').addEventListener('click', () => document.getElementById('inputImportJson').click());
+            document.getElementById('btnImportJson').addEventListener('click', () => {
+                if (!requireOwnerPermission('匯入還原備份')) return;
+                document.getElementById('inputImportJson').click();
+            });
             document.getElementById('inputImportJson').addEventListener('change', e => {
                 const file = e.target.files?.[0]; e.target.value = ''; if (!file) return;
                 const r = new FileReader();
@@ -2646,9 +2851,11 @@
         // ==========================================
         // 9. 啟動入口（解析共用配對連結並渲染畫面）
         // ==========================================
+        // 9. 啟動入口（解析共用配對連結並自動鎖定為共用成員模式）
+        // ==========================================
         function checkHashPairingConfig() {
             const hash = String(window.location.hash || '');
-            if (!hash.startsWith('#sync_config=')) return false;
+            if (!hash.startsWith('#sync_config=')) return { paired: false, forceMemberModal: false };
             try {
                 const parsed = JSON.parse(decodeURIComponent(escape(atob(hash.slice('#sync_config='.length)))));
                 if (parsed && parsed.u) {
@@ -2658,24 +2865,55 @@
                     localStorage.setItem(GAS_URL_STORAGE_KEY, state.gasUrl);
                     localStorage.setItem(GAS_TOKEN_STORAGE_KEY, state.gasToken);
                     localStorage.setItem(DRIVE_FOLDER_ID_KEY, state.driveFolderId);
+
+                    if (parsed.on && parsed.oe) {
+                        state.ownerProfile = { name: String(parsed.on), email: String(parsed.oe) };
+                        saveLocalOwner();
+                    }
+                    if (parsed.ap) {
+                        state.adminPin = String(parsed.ap);
+                        saveLocalAdminPin();
+                    }
+
+                    let needMemberLogin = false;
+                    if (parsed.m === 1) {
+                        state.isPairedMemberDevice = true;
+                        localStorage.setItem(LOCAL_PAIRED_MEMBER_LOCK_KEY, '1');
+                        // 同事點開配對連結時，強制登出預設主帳號，改為「共用成員（請登入信箱）」
+                        state.currentUser = { name: '請點此登入成員信箱', email: '', role: 'member' };
+                        saveLocalUser();
+                        needMemberLogin = true;
+                    }
+
                     history.replaceState(null, '', window.location.pathname + window.location.search);
-                    return true;
+                    return { paired: true, forceMemberModal: needMemberLogin };
                 }
             } catch (e) {}
-            return false;
+            return { paired: false, forceMemberModal: false };
         }
 
         function initApp() {
             applyAppIconsFromBrandSvg();
-            const paired = checkHashPairingConfig();
             loadLocalData();
+            const pairResult = checkHashPairingConfig();
             initYearMonthSelectors();
             bindAllEvents();
             renderAll();
             if (hasCloudChannel()) {
-                syncFromCloud(paired);
+                syncFromCloud(pairResult.paired);
             } else {
                 updateSyncStatusUI('local');
+            }
+            // 若同事剛點開配對連結，自動彈出「👷 共用成員」登入視窗請他輸入姓名與信箱
+            if (pairResult.forceMemberModal) {
+                setTimeout(() => {
+                    updateAccountRoleToggleUI('member', false);
+                    document.getElementById('inputMemberName').value = '';
+                    document.getElementById('inputMemberEmail').value = '';
+                    renderQuickLoginButtons();
+                    openModalById('accountModal');
+                    showToast('已配對雲端！請輸入您的姓名與被指派的信箱登入', 'info');
+                }, 350);
             }
         }
 
