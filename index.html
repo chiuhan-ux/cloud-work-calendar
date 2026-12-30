@@ -576,8 +576,20 @@
       let rawUrl = '';
       let fileId = '';
       if (photo && typeof photo === 'object') {
-        rawUrl = String(photo.thumbnailUrl || photo.thumbUrl || photo.url || photo.src || photo.dataUrl || photo.webContentLink || photo.link || '').trim();
+        rawUrl = String(
+          photo.thumbnailUrl || photo.thumbUrl || photo.thumbnail || photo.url || photo.driveUrl ||
+          photo.viewUrl || photo.fileUrl || photo.downloadUrl || photo.src || photo.dataUrl ||
+          photo.data || photo.base64 || photo.image || photo.webContentLink || photo.link || ''
+        ).trim();
         fileId = String(photo.fileId || photo.driveId || photo.id || '').trim();
+        if (!rawUrl) {
+          for (const val of Object.values(photo)) {
+            if (typeof val === 'string' && (val.startsWith('data:image/') || /^https?:\/\//i.test(val))) {
+              rawUrl = val.trim();
+              break;
+            }
+          }
+        }
         if (!fileId && rawUrl) fileId = extractDriveFileId(rawUrl);
       } else {
         rawUrl = String(photo || '').trim();
@@ -602,7 +614,7 @@
     }
 
     function handlePhotoImgError(img) {
-      if (!img) return;
+      if (!img || img.dataset.fallbackRendered === '1') return;
       const step = Number(img.dataset.errStep || '0');
       const fb1 = img.dataset.fb1 || '';
       const fb2 = img.dataset.fb2 || '';
@@ -616,8 +628,50 @@
         img.src = fb2;
         return;
       }
+      img.dataset.fallbackRendered = '1';
       img.onerror = null;
-      img.src = 'https://placehold.co/400x300/f1f5f9/64748b?text=%E7%85%A7%E7%89%87%E7%84%A1%E6%B3%95%E8%BC%89%E5%85%A5';
+
+      // 大圖預覽框改用內建 SVG，避免外部佔位圖產生中文亂碼
+      if (img.id === 'lightboxImg') {
+        img.src = 'data:image/svg+xml;charset=UTF-8,' + encodeURIComponent(
+          '<svg xmlns="http://www.w3.org/2000/svg" width="480" height="300"><rect width="100%" height="100%" fill="#1e293b"/><text x="50%" y="50%" dominant-baseline="middle" text-anchor="middle" fill="#cbd5e1" font-family="sans-serif" font-size="18">無法直接預覽，請點右上角「開啟原圖」</text></svg>'
+        );
+        return;
+      }
+
+      // 卡片縮圖改為清晰中文提示與雲端原圖連結
+      const origUrl = img.dataset.originalUrl || '';
+      const box = document.createElement('div');
+      box.className = 'w-full h-24 sm:h-28 rounded-xl border border-dashed border-slate-300 bg-slate-50 flex flex-col items-center justify-center p-2 text-center gap-1';
+
+      const title = document.createElement('div');
+      title.className = 'text-xs font-semibold text-slate-600';
+      title.textContent = '📷 照片無法直接預覽';
+      box.appendChild(title);
+
+      if (origUrl) {
+        const link = document.createElement('a');
+        link.href = origUrl;
+        link.target = '_blank';
+        link.rel = 'noopener';
+        link.className = 'px-2.5 py-1 rounded-lg bg-indigo-50 text-indigo-700 hover:bg-indigo-100 text-[11px] font-semibold border border-indigo-200';
+        link.textContent = '🔗 開啟雲端原圖';
+        box.appendChild(link);
+
+        const hint = document.createElement('div');
+        hint.className = 'text-[10px] text-slate-400 leading-tight';
+        hint.textContent = '請確認雲端資料夾權限設為「知道連結的任何人可檢視」';
+        box.appendChild(hint);
+      } else {
+        const hint = document.createElement('div');
+        hint.className = 'text-[10px] text-slate-400 leading-tight';
+        hint.textContent = '雲端照片連結缺失或檔案不完整，建議重新上傳';
+        box.appendChild(hint);
+      }
+
+      if (img.parentNode) {
+        img.parentNode.replaceChild(box, img);
+      }
     }
 
     function copyTextToClipboard(text) {
@@ -1717,7 +1771,7 @@ function out(obj) {
         reader.onload = ev => {
           const img = new Image();
           img.onload = () => {
-            const maxDim = 720;
+            const maxDim = 640;
             let w = img.width;
             let h = img.height;
             if (w > maxDim || h > maxDim) {
@@ -1728,7 +1782,7 @@ function out(obj) {
             c.width = w;
             c.height = h;
             c.getContext('2d').drawImage(img, 0, 0, w, h);
-            resolve(c.toDataURL('image/jpeg', 0.62));
+            resolve(c.toDataURL('image/jpeg', 0.58));
           };
           img.onerror = reject;
           img.src = ev.target.result;
@@ -1736,6 +1790,48 @@ function out(obj) {
         reader.onerror = reject;
         reader.readAsDataURL(file);
       });
+    }
+
+    function recompressDataUrl(dataUrl, maxDim, quality) {
+      return new Promise(resolve => {
+        if (typeof dataUrl !== 'string' || !dataUrl.startsWith('data:image/')) {
+          resolve(dataUrl);
+          return;
+        }
+        const img = new Image();
+        img.onload = () => {
+          let w = img.width;
+          let h = img.height;
+          if (w > maxDim || h > maxDim) {
+            if (w >= h) { h = Math.round(h * maxDim / w); w = maxDim; }
+            else { w = Math.round(w * maxDim / h); h = maxDim; }
+          }
+          const c = document.createElement('canvas');
+          c.width = w;
+          c.height = h;
+          c.getContext('2d').drawImage(img, 0, 0, w, h);
+          resolve(c.toDataURL('image/jpeg', quality));
+        };
+        img.onerror = () => resolve(dataUrl);
+        img.src = dataUrl;
+      });
+    }
+
+    // 確保多張 Base64 照片總字數不超過 Google 試算表單格上限（45,000 字元）
+    async function fitPhotosForCloud(photos) {
+      if (!Array.isArray(photos) || !photos.length) return [];
+      let current = [...photos];
+      if (JSON.stringify(current).length <= 45000) return current;
+      const steps = [
+        { maxDim: 480, quality: 0.48 },
+        { maxDim: 360, quality: 0.40 },
+        { maxDim: 280, quality: 0.35 }
+      ];
+      for (const st of steps) {
+        current = await Promise.all(current.map(p => recompressDataUrl(p, st.maxDim, st.quality)));
+        if (JSON.stringify(current).length <= 45000) return current;
+      }
+      return current;
     }
 
     function openMemoModal(isPersonal = false, editId = null) {
@@ -2161,7 +2257,14 @@ function out(obj) {
           renderAll();
           document.getElementById('modalMemo').classList.add('hidden');
           if (state.gasUrl && targetNote) {
-            try { await callGas({ action: 'saveNote', note: targetNote }); } catch (err) {}
+            try {
+              const cloudPhotos = await fitPhotosForCloud(targetNote.photos);
+              if (cloudPhotos !== targetNote.photos) {
+                targetNote.photos = cloudPhotos;
+                saveAllLocal();
+              }
+              await callGas({ action: 'saveNote', note: targetNote });
+            } catch (err) {}
           }
           toast('已儲存工地記事', 'success');
         }
