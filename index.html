@@ -491,7 +491,6 @@
       return `${y}-${m}-${day}`;
     }
 
-    // 自動修正手機常見的全形數字／符號與前後空白，避免誤判密碼錯誤
     function normalizePasswordInput(str) {
       return String(str || '')
         .replace(/[\uFF01-\uFF5E]/g, ch => String.fromCharCode(ch.charCodeAt(0) - 0xFEE0))
@@ -522,7 +521,6 @@
       return /(^|\.)github\.io$/i.test(location.hostname);
     }
 
-    // 行動裝置捷徑 / PWA 儲存備援（避免部分瀏覽器重新整理時遺失 localStorage）
     function readUserBackup() {
       try {
         const rawCookie = document.cookie.split('; ').find(r => r.startsWith('wc_user='));
@@ -534,6 +532,13 @@
       try {
         if (window.name && window.name.startsWith('WC_USER:')) {
           const parsed = JSON.parse(window.name.slice('WC_USER:'.length));
+          if (parsed && parsed.role) return parsed;
+        }
+      } catch (e) {}
+      try {
+        const rawLs = localStorage.getItem(KEY_USER_BACKUP);
+        if (rawLs) {
+          const parsed = JSON.parse(rawLs);
           if (parsed && parsed.role) return parsed;
         }
       } catch (e) {}
@@ -611,14 +616,12 @@
       if (m) return m[1];
       m = s.match(/googleusercontent\.com\/d\/([a-zA-Z0-9_-]{10,})/);
       if (m) return m[1];
-      // 若直接儲存純 Google Drive 檔案 ID（20~60 碼英數底線連字號）
       if (/^[a-zA-Z0-9_-]{20,60}$/.test(s) && !s.startsWith('data') && !s.startsWith('http')) {
         return s;
       }
       return '';
     }
 
-    // 相容字串網址、純 Drive ID、Base64（含缺前綴）、雙層 JSON 與物件格式
     function resolvePhotoInfo(photo) {
       let item = photo;
       let driveFileUrl = '';
@@ -631,7 +634,6 @@
           try { item = JSON.parse(trimmed); } catch (e) {}
         }
       }
-      // 支援 Google Apps Script 傳回的 base64 / dataUrl / drive 物件欄位，並加上照片載入逾時保護
       if (item && typeof item === 'object') {
         driveFileUrl = String(item.driveFileUrl || item.driveUrl || item.webViewLink || item.viewUrl || item.alternateLink || '').trim();
         const mimeType = String(item.mimeType || item.type || 'image/jpeg').trim();
@@ -675,7 +677,6 @@
         rawUrl = 'https:' + rawUrl;
       }
 
-      // 若為缺少 data:image/... 前綴的純 Base64 圖片資料，自動補上
       if (!fileId && rawUrl && !rawUrl.startsWith('data:') && !/^https?:\/\//i.test(rawUrl)) {
         if (rawUrl.startsWith('/9j/')) rawUrl = 'data:image/jpeg;base64,' + rawUrl;
         else if (rawUrl.startsWith('iVBOR')) rawUrl = 'data:image/png;base64,' + rawUrl;
@@ -717,6 +718,14 @@
       };
     }
 
+    function isValidRenderablePhoto(photo) {
+      const info = resolvePhotoInfo(photo);
+      if (info.originalUrl) return true;
+      if (info.src && /^https?:\/\//i.test(info.src)) return true;
+      if (info.src && info.src.startsWith('data:image/') && info.src.length > 200) return true;
+      return false;
+    }
+
     function handlePhotoImgError(img) {
       if (!img || img.dataset.fallbackRendered === '1') return;
       const step = Number(img.dataset.errStep || '0');
@@ -735,7 +744,6 @@
       img.dataset.fallbackRendered = '1';
       img.onerror = null;
 
-      // 大圖預覽框改用內建 SVG，避免外部佔位圖產生中文亂碼
       if (img.id === 'lightboxImg') {
         img.src = 'data:image/svg+xml;charset=UTF-8,' + encodeURIComponent(
           '<svg xmlns="http://www.w3.org/2000/svg" width="480" height="300"><rect width="100%" height="100%" fill="#1e293b"/><text x="50%" y="50%" dominant-baseline="middle" text-anchor="middle" fill="#cbd5e1" font-family="sans-serif" font-size="18">無法直接預覽，請點右上角「開啟原圖」</text></svg>'
@@ -743,7 +751,6 @@
         return;
       }
 
-      // 卡片縮圖改為清晰中文提示與雲端原圖連結
       const origUrl = img.dataset.originalUrl || '';
       const diag = img.dataset.diag || '';
       const box = document.createElement('div');
@@ -770,7 +777,7 @@
       } else {
         const hint = document.createElement('div');
         hint.className = 'text-[10px] text-slate-400 leading-tight';
-        hint.textContent = '舊版照片資料不完整，建議點右上角「✎ 編輯」重新上傳';
+        hint.textContent = '照片資料在雲端同步時被截斷或不完整，請重新上傳';
         box.appendChild(hint);
         if (diag) {
           const diagEl = document.createElement('div');
@@ -838,7 +845,6 @@
       canvas.height = 180;
       const ctx = canvas.getContext('2d');
 
-      // 黃色立體漸層底
       const bg = ctx.createLinearGradient(0, 0, 180, 180);
       bg.addColorStop(0, '#fde047');
       bg.addColorStop(1, '#f59e0b');
@@ -846,7 +852,6 @@
       ctx.fillStyle = bg;
       ctx.fill();
 
-      // 桌曆本體與陰影
       ctx.save();
       ctx.shadowColor = 'rgba(15, 23, 42, 0.22)';
       ctx.shadowBlur = 10;
@@ -856,27 +861,23 @@
       ctx.fill();
       ctx.restore();
 
-      // 桌曆紅色頂部
       drawRoundedRectPath(ctx, 20, 24, 96, 26, 14);
       ctx.fillStyle = '#ef4444';
       ctx.fill();
       ctx.fillRect(20, 38, 96, 12);
 
-      // 桌曆裝訂孔
       ctx.fillStyle = '#fef2f2';
       ctx.beginPath();
       ctx.arc(42, 36, 4, 0, Math.PI * 2);
       ctx.arc(94, 36, 4, 0, Math.PI * 2);
       ctx.fill();
 
-      // 桌曆日期 17
       ctx.fillStyle = '#0f172a';
       ctx.font = 'bold 34px Inter, Arial, sans-serif';
       ctx.textAlign = 'center';
       ctx.textBaseline = 'middle';
       ctx.fillText('17', 68, 82);
 
-      // 混凝土車傾斜攪拌筒
       ctx.save();
       ctx.translate(92, 106);
       ctx.rotate(-0.34);
@@ -891,7 +892,6 @@
       ctx.strokeStyle = '#64748b';
       ctx.stroke();
 
-      // 攪拌筒螺旋斜紋
       ctx.strokeStyle = '#64748b';
       ctx.lineWidth = 2.5;
       [-26, -10, 6, 22].forEach(lx => {
@@ -902,7 +902,6 @@
       });
       ctx.restore();
 
-      // 橘色車頭駕駛艙
       drawRoundedRectPath(ctx, 110, 102, 46, 34, 9);
       ctx.fillStyle = '#f97316';
       ctx.fill();
@@ -910,12 +909,10 @@
       ctx.fillStyle = '#bae6fd';
       ctx.fill();
 
-      // 車身底盤
       drawRoundedRectPath(ctx, 44, 130, 114, 11, 5);
       ctx.fillStyle = '#1e293b';
       ctx.fill();
 
-      // 三顆輪胎
       [62, 102, 138].forEach(cx => {
         ctx.beginPath();
         ctx.arc(cx, 144, 14, 0, Math.PI * 2);
@@ -927,7 +924,6 @@
         ctx.fill();
       });
 
-      // 右下角同步綠點徽章
       ctx.beginPath();
       ctx.arc(154, 154, 14, 0, Math.PI * 2);
       ctx.fillStyle = '#ffffff';
@@ -950,7 +946,6 @@
         if (headerIcon) headerIcon.src = pngUrl;
         if (favicon) favicon.href = pngUrl;
 
-        // iPhone / iPad：先以 Canvas PNG Data URL 立即可用，若同源存在 apple-touch-icon.png 則改用實體 PNG 確保 iOS 100% 認得
         if (appleIcon) {
           appleIcon.href = pngUrl;
           const probe = new Image();
@@ -962,7 +957,6 @@
           probe.src = 'apple-touch-icon.png?v=6';
         }
 
-        // Android Chrome / 桌面 PWA：動態產生 Web App Manifest，確保加入主畫面時使用混凝土車圖示
         if (manifestLink && typeof Blob !== 'undefined' && typeof URL !== 'undefined') {
           try {
             const manifestObj = {
@@ -1056,27 +1050,27 @@
               ...m,
               date: normalizeDateStr(m.date),
               time: normalizeTimeStr(m.time),
-              photos: Array.isArray(m.photos) ? m.photos : []
+              photos: Array.isArray(m.photos) ? m.photos.filter(isValidRenderablePhoto) : []
             }));
         }
 
         const rawPersonal = localStorage.getItem(KEY_PERSONAL);
         if (rawPersonal) state.personalMemos = JSON.parse(rawPersonal) || {};
 
+        let restoredUser = null;
         const rawUser = localStorage.getItem(KEY_USER);
         if (rawUser) {
           const parsedUser = JSON.parse(rawUser);
-          if (parsedUser && parsedUser.role) state.currentUser = parsedUser;
-        } else {
-          const backupUser = readUserBackup();
-          if (backupUser) state.currentUser = backupUser;
+          if (parsedUser && parsedUser.role) restoredUser = parsedUser;
         }
-        const rawBackup = localStorage.getItem(KEY_USER_BACKUP);
-        if ((!state.currentUser || !state.currentUser.email) && rawBackup) {
-          const parsedBackup = JSON.parse(rawBackup);
-          if (parsedBackup && parsedBackup.role === 'member' && parsedBackup.email) {
-            state.currentUser = parsedBackup;
+        const backupUser = readUserBackup();
+        if (backupUser && backupUser.role === 'member' && backupUser.email) {
+          if (!restoredUser || !restoredUser.email || (restoredUser.role === 'owner' && localStorage.getItem(KEY_OWNER_VERIFIED) !== '1')) {
+            restoredUser = backupUser;
           }
+        }
+        if (restoredUser) {
+          state.currentUser = restoredUser;
         }
       } catch (e) {
         console.error('載入本機資料失敗:', e);
@@ -1086,15 +1080,18 @@
         loadDemoData();
       }
 
-      // 正式網址（github.io）強制檢查：未經密碼驗證的裝置預設為共用成員
       if (isProductionHost()) {
         if (state.currentUser?.role === 'owner' && localStorage.getItem(KEY_OWNER_VERIFIED) !== '1') {
-          state.currentUser = { name: '共用成員', email: '', role: 'member' };
-          localStorage.setItem(KEY_USER, JSON.stringify(state.currentUser));
+          const backupUser = readUserBackup();
+          if (backupUser && backupUser.role === 'member' && backupUser.email) {
+            state.currentUser = backupUser;
+          } else {
+            state.currentUser = { name: '共用成員', email: '', role: 'member' };
+          }
+          try { localStorage.setItem(KEY_USER, JSON.stringify(state.currentUser)); } catch (e) {}
         }
       }
 
-      // 防止部分行動裝置或安全模式封鎖 localStorage 造成畫面中斷
       if (!state.currentUser || !state.currentUser.role) {
         state.currentUser = { name: '共用成員', email: '', role: 'member' };
       }
@@ -1266,7 +1263,6 @@ function out(obj) {
         ownerEmail: String(state.ownerProfile?.email || '').trim().toLowerCase(),
         memberHashes: state.memberHashes
       };
-      // 同時寫入 saveAuth 與系統隱藏紀錄，舊版 Apps Script 免重新部署也能跨裝置同步密碼
       try {
         await callGas({ action: 'saveAuth', auth: authPayload });
       } catch (e) {}
@@ -1330,20 +1326,17 @@ function out(obj) {
               } catch (e) {}
             }
             const localPhotoMap = new Map(
-              (state.memos || []).map(m => [String(m.id), Array.isArray(m.photos) ? m.photos : []])
+              (state.memos || []).map(m => [String(m.id), Array.isArray(m.photos) ? m.photos.filter(isValidRenderablePhoto) : []])
             );
             state.memos = res.notes
               .filter(n => n && n.id !== SYS_AUTH_NOTE_ID)
               .map(n => {
                 const cloudPhotos = Array.isArray(n.photos) ? n.photos : [];
-                const validCloudPhotos = cloudPhotos.filter(p => {
-                  const info = resolvePhotoInfo(p);
-                  return Boolean(info.src || info.originalUrl);
-                });
+                const validCloudPhotos = cloudPhotos.filter(isValidRenderablePhoto);
                 const localPhotos = localPhotoMap.get(String(n.id)) || [];
                 const mergedPhotos = validCloudPhotos.length
                   ? validCloudPhotos
-                  : (localPhotos.length ? localPhotos : cloudPhotos);
+                  : localPhotos;
                 return {
                   ...n,
                   date: normalizeDateStr(n.date),
@@ -1363,7 +1356,6 @@ function out(obj) {
               state.memberHashes = { ...state.memberHashes, ...res.auth.memberHashes };
             }
           }
-          // 僅在雲端明確提供且非空的 memberHashes 與目前登入不符時才要求重登，避免舊版後端或暫時空值造成誤登出
           const cloudMemberHashes = (res.auth && res.auth.memberHashes && typeof res.auth.memberHashes === 'object')
             ? res.auth.memberHashes
             : null;
@@ -1510,7 +1502,6 @@ function out(obj) {
         };
       });
 
-      // 更新快速新增與查詢下拉選單
       const siteOpts = visibleSites.map(s => `<option value="${escapeHtml(s.name)}">${escapeHtml(s.name)}</option>`).join('');
       if (quickSel) {
         quickSel.innerHTML = siteOpts || '<option value="">無可用工地</option>';
@@ -1600,8 +1591,9 @@ function out(obj) {
 
     function renderMemoCard(item, isPersonal = false) {
       const siteColor = isPersonal ? '#64748b' : getSiteColor(item.siteName);
-      const photosHtml = (item.photos && item.photos.length)
-        ? `<div class="grid grid-cols-2 sm:grid-cols-4 gap-2 pt-2">${item.photos.map((photo, idx) => {
+      const validPhotos = (item.photos || []).filter(isValidRenderablePhoto);
+      const photosHtml = validPhotos.length
+        ? `<div class="grid grid-cols-2 sm:grid-cols-4 gap-2 pt-2">${validPhotos.map((photo, idx) => {
             const info = resolvePhotoInfo(photo);
             return `<img src="${escapeHtml(info.src)}" data-fb1="${escapeHtml(info.fallback1)}" data-fb2="${escapeHtml(info.fallback2)}" data-original-url="${escapeHtml(info.originalUrl)}" data-diag="${escapeHtml(info.diag)}" data-lightbox-src="${escapeHtml(info.src)}" referrerpolicy="no-referrer" onerror="handlePhotoImgError(this)" alt="現場照片 ${idx + 1}" class="w-full h-24 sm:h-28 object-cover rounded-xl border border-slate-200 cursor-pointer hover:opacity-90 bg-slate-100" />`;
           }).join('')}</div>`
@@ -2008,7 +2000,6 @@ function out(obj) {
       });
     }
 
-    // 確保多張 Base64 照片總字數不超過 Google 試算表單格上限（45,000 字元）
     async function fitPhotosForCloud(photos) {
       if (!Array.isArray(photos) || !photos.length) return [];
       let current = [...photos];
@@ -2081,12 +2072,10 @@ function out(obj) {
     }
 
     function bindEvents() {
-      // 導覽頁籤
       document.getElementById('tabWorkCalendar').onclick = () => switchViewTab('calendar');
       document.getElementById('tabPersonal').onclick = () => { switchViewTab('personal'); renderPersonalMemos(); };
       document.getElementById('tabSearch').onclick = () => { switchViewTab('search'); renderSearchView(); };
 
-      // 頂部功能按鈕
       document.getElementById('btnOpenAccount').onclick = openAccountModal;
       document.getElementById('btnToday').onclick = () => {
         const d = new Date();
@@ -2121,7 +2110,6 @@ function out(obj) {
       document.getElementById('btnManageSites').onclick = openSitesModal;
       document.getElementById('btnPrint').onclick = () => window.print();
 
-      // 月份切換
       document.getElementById('btnPrevMonth').onclick = () => {
         state.viewMonth--;
         if (state.viewMonth < 0) { state.viewMonth = 11; state.viewYear--; }
@@ -2143,7 +2131,6 @@ function out(obj) {
         renderCalendarGrid();
       };
 
-      // 快速新增記事
       const doQuickAdd = async () => {
         const input = document.getElementById('quickMemoInput');
         const title = input.value.trim();
@@ -2179,12 +2166,10 @@ function out(obj) {
         if (e.key === 'Enter') { e.preventDefault(); doQuickAdd(); }
       };
 
-      // 查詢過濾
       document.getElementById('searchKeyword').oninput = renderSearchView;
       document.getElementById('searchSite').onchange = renderSearchView;
       document.getElementById('searchStatus').onchange = renderSearchView;
 
-      // 帳號彈窗
       document.getElementById('btnCloseAccount').onclick = () => document.getElementById('modalAccount').classList.add('hidden');
       document.getElementById('roleTabOwner').onclick = () => setAccountRoleTab('owner');
       document.getElementById('roleTabMember').onclick = () => setAccountRoleTab('member');
@@ -2198,7 +2183,6 @@ function out(obj) {
         toast('已登出主帳號，目前為共用成員模式', 'info');
       };
 
-      // 密碼顯示切換鈕
       document.querySelectorAll('.btn-toggle-pwd').forEach(btn => {
         btn.onclick = () => {
           const input = document.getElementById(btn.getAttribute('data-toggle-pwd'));
@@ -2230,7 +2214,6 @@ function out(obj) {
               toast('請輸入主管理者密碼', 'error');
               return;
             }
-            // 若尚未連線雲端且本機尚無雜湊，先嘗試同步一次雲端密碼避免跨裝置誤判
             if (state.gasUrl && state.ownerHash === simpleHash('1234')) {
               await syncCloud(false);
             }
@@ -2301,7 +2284,6 @@ function out(obj) {
         toast('已重新載入預設模擬範例資料', 'success');
       };
 
-      // 管理工地彈窗
       document.getElementById('btnCloseSites').onclick = () => document.getElementById('modalSites').classList.add('hidden');
       document.getElementById('btnCancelSites').onclick = () => document.getElementById('modalSites').classList.add('hidden');
       document.getElementById('btnAddSite').onclick = () => {
@@ -2332,7 +2314,6 @@ function out(obj) {
         toast('已儲存工地案名與指派名單', 'success');
       };
 
-      // 雲端共用設定彈窗
       document.getElementById('btnCloseCloud').onclick = () => document.getElementById('modalCloud').classList.add('hidden');
       document.getElementById('btnSaveCloud').onclick = async () => {
         state.gasUrl = document.getElementById('inputGasUrl').value.trim();
@@ -2387,7 +2368,6 @@ function out(obj) {
         await syncCloud(true);
       };
 
-      // 記事新增 / 編輯彈窗
       document.getElementById('btnCloseMemo').onclick = () => document.getElementById('modalMemo').classList.add('hidden');
       document.getElementById('btnCancelMemo').onclick = () => document.getElementById('modalMemo').classList.add('hidden');
       document.getElementById('inputMemoPhotos').onchange = async e => {
@@ -2476,13 +2456,11 @@ function out(obj) {
         }
       };
 
-      // 照片大圖預覽
       document.getElementById('btnCloseLightbox').onclick = () => document.getElementById('modalLightbox').classList.add('hidden');
       document.getElementById('modalLightbox').onclick = e => {
         if (e.target.id === 'modalLightbox') document.getElementById('modalLightbox').classList.add('hidden');
       };
 
-      // 切回分頁自動拉取最新雲端資料
       document.addEventListener('visibilitychange', () => {
         if (!document.hidden && state.gasUrl) {
           syncCloud(false);
@@ -2523,10 +2501,12 @@ function out(obj) {
       const isResetRequest = location.hash === '#reset_owner';
       if (!isResetRequest && location.hash.includes('#sync_config=')) {
         if (applyPairConfigFromString(location.hash)) {
-          if (localStorage.getItem(KEY_OWNER_VERIFIED) !== '1') {
+          // 保留已登入的共用成員身分；若尚未登入才維持共用成員預設狀態
+          if (!state.currentUser?.email && localStorage.getItem(KEY_OWNER_VERIFIED) !== '1') {
             state.currentUser = { name: '共用成員', email: '', role: 'member' };
             saveAllLocal();
           }
+          try { history.replaceState(null, '', location.pathname + location.search); } catch (e) {}
           toast('已套用雲端配對連結', 'success');
         }
       }
