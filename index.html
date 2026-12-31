@@ -2003,17 +2003,46 @@ function out(obj) {
     async function fitPhotosForCloud(photos) {
       if (!Array.isArray(photos) || !photos.length) return [];
       let current = [...photos];
-      if (JSON.stringify(current).length <= 45000) return current;
+      const maxChars = 42000;
+      if (JSON.stringify(current).length <= maxChars) return current;
       const steps = [
         { maxDim: 480, quality: 0.48 },
         { maxDim: 360, quality: 0.40 },
-        { maxDim: 280, quality: 0.35 }
+        { maxDim: 260, quality: 0.32 },
+        { maxDim: 200, quality: 0.28 }
       ];
       for (const st of steps) {
         current = await Promise.all(current.map(p => recompressDataUrl(p, st.maxDim, st.quality)));
-        if (JSON.stringify(current).length <= 45000) return current;
+        if (JSON.stringify(current).length <= maxChars) return current;
       }
-      return current;
+      // 若多張仍超過單格上限，只保留前幾張可塞進上限的照片，避免整筆被截斷損毀
+      const fitted = [];
+      for (const p of current) {
+        const candidate = [...fitted, p];
+        if (JSON.stringify(candidate).length <= maxChars) {
+          fitted.push(p);
+        }
+      }
+      return fitted;
+    }
+
+    async function saveNoteToCloudWithRetry(note) {
+      if (!state.gasUrl || !note) return { ok: false, reason: '未連線雲端' };
+      const cloudPhotos = await fitPhotosForCloud(note.photos);
+      const payloadNote = { ...note, photos: cloudPhotos };
+      let lastErr = '';
+      for (let attempt = 1; attempt <= 2; attempt++) {
+        try {
+          const res = await callGas({ action: 'saveNote', note: payloadNote });
+          if (res && res.status === 'ok') {
+            return { ok: true, photos: cloudPhotos };
+          }
+          lastErr = res?.message || '後端回傳錯誤';
+        } catch (err) {
+          lastErr = '網路逾時或 Apps Script 忙碌';
+        }
+      }
+      return { ok: false, reason: lastErr };
     }
 
     function openMemoModal(isPersonal = false, editId = null) {
@@ -2438,21 +2467,19 @@ function out(obj) {
           renderAll();
           document.getElementById('modalMemo').classList.add('hidden');
           if (state.gasUrl && targetNote) {
-            try {
-              const cloudPhotos = await fitPhotosForCloud(targetNote.photos);
-              if (cloudPhotos !== targetNote.photos) {
-                targetNote.photos = cloudPhotos;
+            const syncRes = await saveNoteToCloudWithRetry(targetNote);
+            if (syncRes.ok) {
+              if (JSON.stringify(syncRes.photos) !== JSON.stringify(targetNote.photos)) {
+                targetNote.photos = syncRes.photos;
                 saveAllLocal();
               }
-              const saveRes = await callGas({ action: 'saveNote', note: targetNote });
-              if (saveRes && saveRes.status === 'error') {
-                toast(`雲端儲存照片失敗：${saveRes.message || '請檢查 Apps Script'}`, 'error');
-              }
-            } catch (err) {
-              toast('雲端同步連線失敗，照片暫存於本機', 'error');
+              toast('已儲存並同步至雲端', 'success');
+            } else {
+              toast(`雲端同步照片失敗（${syncRes.reason}），請按「🔄 同步」重試或檢查 Apps Script`, 'error');
             }
+          } else {
+            toast('已儲存工地記事', 'success');
           }
-          toast('已儲存工地記事', 'success');
         }
       };
 
