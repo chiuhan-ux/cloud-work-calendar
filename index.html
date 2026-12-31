@@ -409,13 +409,13 @@
   </div>
 
   <!-- 彈窗 5：照片大圖預覽 -->
-  <div id="modalLightbox" class="hidden fixed inset-0 z-[70] modal-backdrop flex items-center justify-center p-4">
-    <div class="relative max-w-4xl w-full flex flex-col items-center">
+  <div id="modalLightbox" class="hidden fixed inset-0 z-[70] modal-backdrop flex items-center justify-center p-3 sm:p-6">
+    <div class="relative max-w-5xl w-full flex flex-col items-center">
       <div class="mb-2 self-end flex items-center gap-2">
         <a id="btnLightboxOpenOriginal" href="#" target="_blank" rel="noopener" class="hidden px-3 py-1.5 rounded-xl bg-indigo-600 text-white text-xs font-bold shadow hover:bg-indigo-700">🔗 開啟原圖</a>
         <button id="btnCloseLightbox" type="button" class="px-3 py-1.5 rounded-xl bg-white/90 text-slate-900 text-xs font-bold shadow">✕ 關閉</button>
       </div>
-      <img id="lightboxImg" referrerpolicy="no-referrer" alt="現場照片預覽" class="max-h-[82vh] max-w-full rounded-2xl shadow-2xl bg-black" />
+      <img id="lightboxImg" referrerpolicy="no-referrer" alt="現場照片預覽" class="w-full max-h-[85vh] object-contain rounded-2xl shadow-2xl bg-slate-950" />
     </div>
   </div>
 
@@ -882,6 +882,39 @@
       return `const ACCESS_TOKEN = '${t}';
 const SHEET_NAME = '記事資料庫';
 const AUTH_PROP = 'AUTH_CONFIG_V1';
+const DEFAULT_FOLDER_NAME = '工作月曆_共用照片與報表';
+
+function getOrCreatePhotoFolder(folderId) {
+  if (folderId) {
+    try {
+      const cleanId = String(folderId).replace(/.*folders\\/([a-zA-Z0-9_-]+).*/, '$1').trim();
+      return DriveApp.getFolderById(cleanId);
+    } catch (err) {}
+  }
+  const it = DriveApp.getFoldersByName(DEFAULT_FOLDER_NAME);
+  if (it.hasNext()) return it.next();
+  return DriveApp.createFolder(DEFAULT_FOLDER_NAME);
+}
+
+function uploadPhotoToDrive(photo, folderId) {
+  if (!photo || typeof photo !== 'string') return photo;
+  if (!photo.startsWith('data:image/')) return photo;
+  const match = photo.match(/^data:(image\\/[a-zA-Z0-9.+-]+);base64,(.+)$/);
+  if (!match) return photo;
+  const mimeType = match[1];
+  const ext = mimeType.indexOf('png') >= 0 ? 'png' : 'jpg';
+  const bytes = Utilities.base64Decode(match[2]);
+  const blob = Utilities.newBlob(bytes, mimeType, 'work_photo_' + Date.now() + '_' + Math.random().toString(36).slice(2, 6) + '.' + ext);
+  const folder = getOrCreatePhotoFolder(folderId);
+  const file = folder.createFile(blob);
+  try { file.setSharing(DriveApp.Access.ANYONE_WITH_LINK, DriveApp.Permission.VIEW); } catch (err) {}
+  const fileId = file.getId();
+  return {
+    fileId: fileId,
+    driveFileUrl: 'https://drive.google.com/file/d/' + fileId + '/view',
+    thumbnailUrl: 'https://drive.google.com/thumbnail?id=' + fileId + '&sz=w1600'
+  };
+}
 
 function doPost(e) {
   try {
@@ -926,9 +959,14 @@ function doPost(e) {
 
     if (act === 'saveNote') {
       const n = d.note || {};
-      let photosJson = JSON.stringify(n.photos || []);
+      const folderId = d.folderId || props.getProperty('DRIVE_FOLDER_ID') || '';
+      const rawPhotos = Array.isArray(n.photos) ? n.photos : [];
+      const uploadedPhotos = rawPhotos.map(p => {
+        try { return uploadPhotoToDrive(p, folderId); } catch (err) { return p; }
+      });
+      let photosJson = JSON.stringify(uploadedPhotos);
       if (photosJson.length > 48000) {
-        const arr = Array.isArray(n.photos) ? n.photos.slice() : [];
+        const arr = uploadedPhotos.slice();
         while (arr.length > 0 && JSON.stringify(arr).length > 48000) arr.pop();
         photosJson = JSON.stringify(arr);
       }
@@ -948,7 +986,7 @@ function doPost(e) {
         }
       }
       if (!updated) sh.appendRow(row);
-      return out({ status: 'ok' });
+      return out({ status: 'ok', photos: uploadedPhotos });
     }
 
     if (act === 'deleteNote') {
@@ -976,7 +1014,7 @@ function out(obj) {
       const res = await fetch(state.gasUrl, {
         method: 'POST',
         headers: { 'Content-Type': 'text/plain;charset=utf-8' },
-        body: JSON.stringify({ ...payload, token: state.gasToken })
+        body: JSON.stringify({ ...payload, token: state.gasToken, folderId: state.driveFolderId })
       });
       return await res.json();
     }
@@ -1515,7 +1553,10 @@ function out(obj) {
       for (let attempt = 1; attempt <= 2; attempt++) {
         try {
           const res = await callGas({ action: 'saveNote', note: payloadNote });
-          if (res && res.status === 'ok') return { ok: true, photos: cloudPhotos, updatedAt: payloadNote.updatedAt };
+          if (res && res.status === 'ok') {
+            const finalPhotos = Array.isArray(res.photos) && res.photos.length ? res.photos : cloudPhotos;
+            return { ok: true, photos: finalPhotos, updatedAt: payloadNote.updatedAt };
+          }
           lastErr = res?.message || '後端回傳錯誤';
         } catch (err) { lastErr = '網路逾時或 Apps Script 忙碌'; }
       }
@@ -1573,8 +1614,16 @@ function out(obj) {
         document.getElementById('modalCloud').classList.remove('hidden');
       };
       document.getElementById('btnOpenDrive').onclick = () => {
-        if (!state.driveFolderId) { toast('請先在「雲端共用設定」填入雲端資料夾網址或 ID', 'info'); return; }
-        const url = state.driveFolderId.startsWith('http') ? state.driveFolderId : `https://drive.google.com/drive/folders/${state.driveFolderId}`;
+        const folderId = String(state.driveFolderId || '').trim();
+        let url = '';
+        if (folderId) {
+          url = folderId.startsWith('http')
+            ? folderId
+            : `https://drive.google.com/drive/folders/${encodeURIComponent(folderId)}`;
+        } else {
+          // 未填寫資料夾 ID 時，直接導向 Google 雲端硬碟搜尋「工作月曆_共用照片與報表」
+          url = 'https://drive.google.com/drive/search?q=' + encodeURIComponent('type:folder "工作月曆_共用照片與報表"');
+        }
         window.open(url, '_blank', 'noopener');
       };
       document.getElementById('btnNewMemoTop').onclick = () => openMemoModal(state.activeTab === 'personal', null);
