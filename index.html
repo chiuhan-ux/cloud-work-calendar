@@ -11,7 +11,8 @@
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
   <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&display=swap" rel="stylesheet" />
   <link id="faviconLink" rel="icon" type="image/png" href="" />
-  <link id="appleTouchIcon" rel="apple-touch-icon" sizes="180x180" href="apple-touch-icon.png?v=5" />
+  <link id="appleTouchIcon" rel="apple-touch-icon" sizes="180x180" href="apple-touch-icon.png?v=6" />
+  <link id="manifestLink" rel="manifest" href="" />
   <style>
     body {
       font-family: 'Inter', -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, sans-serif;
@@ -578,25 +579,33 @@
     // 相容字串網址、純 Drive ID、Base64（含缺前綴）、雙層 JSON 與物件格式
     function resolvePhotoInfo(photo) {
       let item = photo;
+      let driveFileUrl = '';
+      let rawUrl = '';
+      let fileId = '';
+      let diag = '';
       if (typeof item === 'string') {
         const trimmed = item.trim();
         if ((trimmed.startsWith('{') && trimmed.endsWith('}')) || (trimmed.startsWith('"') && trimmed.endsWith('"'))) {
           try { item = JSON.parse(trimmed); } catch (e) {}
         }
       }
-
-      let rawUrl = '';
-      let fileId = '';
-      let diag = '';
-
+      // 支援 Google Apps Script 傳回的 base64 / dataUrl / drive 物件欄位，並加上照片載入逾時保護
       if (item && typeof item === 'object') {
+        driveFileUrl = String(item.driveFileUrl || item.driveUrl || item.webViewLink || item.viewUrl || item.alternateLink || '').trim();
+        const mimeType = String(item.mimeType || item.type || 'image/jpeg').trim();
+        const rawBase64 = String(item.base64Data || item.imageBase64 || item.imgBase64 || '').trim();
         rawUrl = String(
-          item.thumbnailUrl || item.thumbUrl || item.thumbnail || item.url || item.driveUrl ||
-          item.viewUrl || item.fileUrl || item.downloadUrl || item.src || item.dataUrl ||
+          item.thumbnailUrl || item.thumbUrl || item.thumbnail || item.url || driveFileUrl ||
+          item.fileUrl || item.downloadUrl || item.src || item.dataUrl ||
           item.data || item.base64 || item.image || item.img || item.href || item.content ||
           item.webContentLink || item.link || ''
         ).trim();
+        if (!rawUrl && rawBase64) {
+          rawUrl = rawBase64.startsWith('data:') ? rawBase64 : `data:${mimeType};base64,${rawBase64}`;
+        }
         fileId = String(item.fileId || item.driveFileId || item.driveId || item.file_id || item.id || '').trim();
+        if (!fileId && driveFileUrl) fileId = extractDriveFileId(driveFileUrl);
+        if (!fileId && rawUrl) fileId = extractDriveFileId(rawUrl);
         if (!rawUrl) {
           for (const val of Object.values(item)) {
             if (typeof val === 'string' && (val.startsWith('data:image/') || /^(https?:)?\/\//i.test(val) || /^(\/9j\/|iVBOR|UklGR)/.test(val))) {
@@ -605,7 +614,6 @@
             }
           }
         }
-        if (!fileId && rawUrl) fileId = extractDriveFileId(rawUrl);
         if (!fileId) {
           for (const val of Object.values(item)) {
             if (typeof val === 'string') {
@@ -614,7 +622,7 @@
             }
           }
         }
-        diag = `物件(${Object.keys(item).slice(0, 4).join(',') || '空'})`;
+        diag = `物件(id:${fileId ? '有' : '空'},drive:${driveFileUrl ? '有' : '空'},url:${rawUrl ? rawUrl.slice(0, 12) + '…' : '空'})`;
       } else {
         rawUrl = String(item || '').trim();
         fileId = extractDriveFileId(rawUrl);
@@ -632,21 +640,37 @@
         else if (rawUrl.startsWith('UklGR')) rawUrl = 'data:image/webp;base64,' + rawUrl;
       }
 
-      if (fileId && !rawUrl.startsWith('data:')) {
+      const driveOrigUrl = driveFileUrl && /^https?:\/\//i.test(driveFileUrl)
+        ? driveFileUrl
+        : (fileId ? `https://drive.google.com/file/d/${encodeURIComponent(fileId)}/view` : '');
+
+      if (fileId) {
+        const thumb1 = `https://drive.google.com/thumbnail?id=${encodeURIComponent(fileId)}&sz=w1200`;
+        const thumb2 = `https://lh3.googleusercontent.com/d/${encodeURIComponent(fileId)}=w1200`;
+        const thumb3 = `https://drive.google.com/uc?export=view&id=${encodeURIComponent(fileId)}`;
+        if (rawUrl.startsWith('data:image/')) {
+          return {
+            src: rawUrl,
+            fallback1: thumb1,
+            fallback2: thumb2,
+            originalUrl: driveOrigUrl,
+            diag: `Data+DriveID:${fileId.slice(0, 8)}…`
+          };
+        }
         return {
-          src: `https://drive.google.com/thumbnail?id=${encodeURIComponent(fileId)}&sz=w1200`,
-          fallback1: `https://lh3.googleusercontent.com/d/${encodeURIComponent(fileId)}=w1200`,
-          fallback2: `https://drive.google.com/uc?export=view&id=${encodeURIComponent(fileId)}`,
-          originalUrl: `https://drive.google.com/file/d/${encodeURIComponent(fileId)}/view`,
+          src: thumb1,
+          fallback1: thumb2,
+          fallback2: thumb3,
+          originalUrl: driveOrigUrl,
           diag: `DriveID:${fileId.slice(0, 10)}…`
         };
       }
 
       return {
         src: rawUrl,
-        fallback1: '',
+        fallback1: driveOrigUrl && driveOrigUrl !== rawUrl ? driveOrigUrl : '',
         fallback2: '',
-        originalUrl: /^https?:\/\//i.test(rawUrl) ? rawUrl : '',
+        originalUrl: driveOrigUrl || (/^https?:\/\//i.test(rawUrl) ? rawUrl : ''),
         diag
       };
     }
@@ -880,13 +904,39 @@
         const headerIcon = document.getElementById('headerAppIcon');
         const favicon = document.getElementById('faviconLink');
         const appleIcon = document.getElementById('appleTouchIcon');
+        const manifestLink = document.getElementById('manifestLink');
         if (headerIcon) headerIcon.src = pngUrl;
         if (favicon) favicon.href = pngUrl;
-        // 優先保留 GitHub 根目錄的實體 apple-touch-icon.png；若尚未上傳則以 PNG Data URL 備援
+
+        // iPhone / iPad：先以 Canvas PNG Data URL 立即可用，若同源存在 apple-touch-icon.png 則改用實體 PNG 確保 iOS 100% 認得
         if (appleIcon) {
+          appleIcon.href = pngUrl;
           const probe = new Image();
-          probe.onerror = () => { appleIcon.href = pngUrl; };
-          probe.src = 'apple-touch-icon.png?v=5';
+          probe.onload = () => {
+            if (probe.naturalWidth >= 120) {
+              appleIcon.href = 'apple-touch-icon.png?v=6';
+            }
+          };
+          probe.src = 'apple-touch-icon.png?v=6';
+        }
+
+        // Android Chrome / 桌面 PWA：動態產生 Web App Manifest，確保加入主畫面時使用混凝土車圖示
+        if (manifestLink && typeof Blob !== 'undefined' && typeof URL !== 'undefined') {
+          try {
+            const manifestObj = {
+              name: '工作月曆｜共用多工地雲端月曆',
+              short_name: '工作月曆',
+              start_url: './',
+              display: 'standalone',
+              background_color: '#f8fafc',
+              theme_color: '#f59e0b',
+              icons: [
+                { src: pngUrl, sizes: '180x180', type: 'image/png', purpose: 'any maskable' }
+              ]
+            };
+            const blob = new Blob([JSON.stringify(manifestObj)], { type: 'application/manifest+json' });
+            manifestLink.href = URL.createObjectURL(blob);
+          } catch (e) {}
         }
       } catch (e) {
         console.error('圖示初始化失敗:', e);
@@ -991,19 +1041,26 @@
           localStorage.setItem(KEY_USER, JSON.stringify(state.currentUser));
         }
       }
+
+      // 防止部分行動裝置或安全模式封鎖 localStorage 造成畫面中斷
+      if (!state.currentUser || !state.currentUser.role) {
+        state.currentUser = { name: '共用成員', email: '', role: 'member' };
+      }
     }
 
     function saveAllLocal() {
       try {
-        localStorage.setItem(KEY_SITES, JSON.stringify(state.sites));
-        localStorage.setItem(KEY_MEMOS, JSON.stringify(state.memos));
-        localStorage.setItem(KEY_PERSONAL, JSON.stringify(state.personalMemos));
-        localStorage.setItem(KEY_USER, JSON.stringify(state.currentUser));
-        localStorage.setItem(KEY_OWNER_PROFILE, JSON.stringify(state.ownerProfile));
-        localStorage.setItem(KEY_OWNER_HASH, state.ownerHash);
-        localStorage.setItem(KEY_MEMBER_HASHES, JSON.stringify(state.memberHashes));
+        localStorage.setItem(KEY_OWNER_PROFILE, JSON.stringify(state.ownerProfile || {}));
+        if (state.ownerHash) {
+          localStorage.setItem(KEY_OWNER_HASH, state.ownerHash);
+        }
+        localStorage.setItem(KEY_MEMBER_HASHES, JSON.stringify(state.memberHashes || {}));
+        localStorage.setItem(KEY_SITES, JSON.stringify(state.sites || []));
+        localStorage.setItem(KEY_MEMOS, JSON.stringify(state.memos || []));
+        localStorage.setItem(KEY_PERSONAL, JSON.stringify(state.personalMemos || {}));
+        localStorage.setItem(KEY_USER, JSON.stringify(state.currentUser || {}));
       } catch (e) {
-        toast('瀏覽器儲存空間不足，請減少照片數量', 'error');
+        console.error('儲存本機資料失敗:', e);
       }
     }
 
@@ -1149,6 +1206,7 @@ function out(obj) {
       if (!state.gasUrl) return;
       const authPayload = {
         ownerHash: state.ownerHash,
+        ownerEmail: String(state.ownerProfile?.email || '').trim().toLowerCase(),
         memberHashes: state.memberHashes
       };
       // 同時寫入 saveAuth 與系統隱藏紀錄，舊版 Apps Script 免重新部署也能跨裝置同步密碼
@@ -1227,8 +1285,19 @@ function out(obj) {
             if (typeof res.auth.ownerHash === 'string' && res.auth.ownerHash.startsWith('h_')) {
               state.ownerHash = res.auth.ownerHash;
             }
+            if (res.auth.ownerEmail && (!state.ownerProfile?.email || state.ownerProfile.email === 'owner@gmail.com')) {
+              state.ownerProfile.email = String(res.auth.ownerEmail).trim().toLowerCase();
+            }
             if (res.auth.memberHashes && typeof res.auth.memberHashes === 'object') {
               state.memberHashes = { ...state.memberHashes, ...res.auth.memberHashes };
+            }
+          }
+          // 若雲端成員密碼表有更新，且目前為共用成員身分，驗證目前信箱是否仍符合密碼
+          if (!isOwner() && state.currentUser?.email) {
+            const em = String(state.currentUser.email).trim().toLowerCase();
+            if (state.memberHashes[em] && state.currentUser._pwdHash && state.memberHashes[em] !== state.currentUser._pwdHash) {
+              state.currentUser = { name: '共用成員', email: '', role: 'member' };
+              toast('您的成員密碼已由管理者重設，請重新登入', 'info');
             }
           }
           saveAllLocal();
@@ -1490,6 +1559,7 @@ function out(obj) {
           const lbImg = document.getElementById('lightboxImg');
           const lbOpen = document.getElementById('btnLightboxOpenOriginal');
           lbImg.dataset.errStep = '0';
+          lbImg.dataset.fallbackRendered = '0';
           lbImg.dataset.fb1 = img.dataset.fb1 || '';
           lbImg.dataset.fb2 = img.dataset.fb2 || '';
           lbImg.onerror = () => handlePhotoImgError(lbImg);
@@ -2083,6 +2153,10 @@ function out(obj) {
               toast('請輸入主管理者密碼', 'error');
               return;
             }
+            // 若尚未連線雲端且本機尚無雜湊，先嘗試同步一次雲端密碼避免跨裝置誤判
+            if (state.gasUrl && state.ownerHash === simpleHash('1234')) {
+              await syncCloud(false);
+            }
             if (simpleHash(pwd) !== state.ownerHash) {
               const isStillDefault = state.ownerHash === simpleHash('1234');
               toast(
@@ -2102,6 +2176,7 @@ function out(obj) {
                 return;
               }
               state.ownerHash = simpleHash(newPwd);
+              localStorage.setItem(KEY_OWNER_VERIFIED, '1');
               await pushAuthToCloud();
               toast('主管理者新密碼已加密同步至雲端', 'success');
             }
@@ -2118,6 +2193,9 @@ function out(obj) {
             toast('請輸入至少 4 碼的個人專屬密碼', 'error');
             return;
           }
+          if (state.gasUrl && !state.memberHashes[email]) {
+            await syncCloud(false);
+          }
           const existingHash = state.memberHashes[email];
           const inputHash = simpleHash(memberPwd);
           if (existingHash && existingHash !== inputHash) {
@@ -2129,7 +2207,7 @@ function out(obj) {
             await pushAuthToCloud();
           }
           localStorage.removeItem(KEY_OWNER_VERIFIED);
-          state.currentUser = { name, email, role: 'member' };
+          state.currentUser = { name, email, role: 'member', _pwdHash: inputHash };
           saveAllLocal();
           renderAll();
           document.getElementById('modalAccount').classList.add('hidden');
