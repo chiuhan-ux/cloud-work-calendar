@@ -640,15 +640,20 @@
         ? driveFileUrl
         : (fileId ? `https://drive.google.com/file/d/${encodeURIComponent(fileId)}/view` : '');
 
+      const directOrigUrl = fileId
+        ? `https://drive.google.com/uc?export=view&id=${encodeURIComponent(fileId)}`
+        : (/^https?:\/\//i.test(rawUrl) ? rawUrl : '');
+
       if (fileId) {
-        const thumb1 = `https://drive.google.com/thumbnail?id=${encodeURIComponent(fileId)}&sz=w1200`;
-        const thumb2 = `https://lh3.googleusercontent.com/d/${encodeURIComponent(fileId)}=w1200`;
+        const thumb1 = `https://drive.google.com/thumbnail?id=${encodeURIComponent(fileId)}&sz=w1600`;
+        const thumb2 = `https://lh3.googleusercontent.com/d/${encodeURIComponent(fileId)}=s0`;
         const thumb3 = `https://drive.google.com/uc?export=view&id=${encodeURIComponent(fileId)}`;
         return {
           src: rawUrl.startsWith('data:image/') ? rawUrl : thumb1,
           fallback1: rawUrl.startsWith('data:image/') ? thumb1 : thumb2,
           fallback2: rawUrl.startsWith('data:image/') ? thumb2 : thumb3,
           originalUrl: driveOrigUrl,
+          lightboxSrc: rawUrl.startsWith('data:image/') ? rawUrl : (directOrigUrl || thumb2 || thumb1),
           diag: `DriveID:${fileId.slice(0, 10)}…`
         };
       }
@@ -658,6 +663,7 @@
         fallback1: driveOrigUrl && driveOrigUrl !== rawUrl ? driveOrigUrl : '',
         fallback2: '',
         originalUrl: driveOrigUrl || (/^https?:\/\//i.test(rawUrl) ? rawUrl : ''),
+        lightboxSrc: rawUrl || directOrigUrl,
         diag
       };
     }
@@ -912,7 +918,7 @@ function uploadPhotoToDrive(photo, folderId) {
   return {
     fileId: fileId,
     driveFileUrl: 'https://drive.google.com/file/d/' + fileId + '/view',
-    thumbnailUrl: 'https://drive.google.com/thumbnail?id=' + fileId + '&sz=w1600'
+    thumbnailUrl: 'https://drive.google.com/uc?export=view&id=' + fileId
   };
 }
 
@@ -1276,10 +1282,11 @@ function out(obj) {
         img.onclick = () => {
           const lbImg = document.getElementById('lightboxImg');
           const lbOpen = document.getElementById('btnLightboxOpenOriginal');
+          const fullSrc = img.dataset.lightboxFull || img.currentSrc || img.getAttribute('data-lightbox-src');
           lbImg.dataset.errStep = '0'; lbImg.dataset.fallbackRendered = '0';
           lbImg.dataset.fb1 = img.dataset.fb1 || ''; lbImg.dataset.fb2 = img.dataset.fb2 || '';
           lbImg.onerror = () => handlePhotoImgError(lbImg);
-          lbImg.src = img.currentSrc || img.getAttribute('data-lightbox-src');
+          lbImg.src = fullSrc;
           const origUrl = img.dataset.originalUrl || '';
           if (lbOpen) { lbOpen.href = origUrl || '#'; lbOpen.classList.toggle('hidden', !origUrl); }
           document.getElementById('modalLightbox').classList.remove('hidden');
@@ -1493,56 +1500,25 @@ function out(obj) {
       return new Promise((resolve, reject) => {
         const reader = new FileReader();
         reader.onload = ev => {
-          const img = new Image();
-          img.onload = () => {
-            const maxDim = 640;
-            let w = img.width, h = img.height;
-            if (w > maxDim || h > maxDim) {
-              if (w >= h) { h = Math.round(h * maxDim / w); w = maxDim; }
-              else { w = Math.round(w * maxDim / h); h = maxDim; }
-            }
-            const c = document.createElement('canvas'); c.width = w; c.height = h;
-            c.getContext('2d').drawImage(img, 0, 0, w, h);
-            resolve(c.toDataURL('image/jpeg', 0.58));
-          };
-          img.onerror = reject; img.src = ev.target.result;
+          // 保留原始照片解析度與畫質，不進行前端縮圖壓縮
+          resolve(ev.target.result);
         };
-        reader.onerror = reject; reader.readAsDataURL(file);
+        reader.onerror = reject;
+        reader.readAsDataURL(file);
       });
     }
 
     function recompressDataUrl(dataUrl, maxDim, quality) {
       return new Promise(resolve => {
-        if (typeof dataUrl !== 'string' || !dataUrl.startsWith('data:image/')) { resolve(dataUrl); return; }
-        const img = new Image();
-        img.onload = () => {
-          let w = img.width, h = img.height;
-          if (w > maxDim || h > maxDim) {
-            if (w >= h) { h = Math.round(h * maxDim / w); w = maxDim; }
-            else { w = Math.round(w * maxDim / h); h = maxDim; }
-          }
-          const c = document.createElement('canvas'); c.width = w; c.height = h;
-          c.getContext('2d').drawImage(img, 0, 0, w, h);
-          resolve(c.toDataURL('image/jpeg', quality));
-        };
-        img.onerror = () => resolve(dataUrl); img.src = dataUrl;
+        // 停用前端二次壓縮，保留原圖資料交由後端 Drive 存檔
+        resolve(dataUrl);
       });
     }
 
     async function fitPhotosForCloud(photos) {
       if (!Array.isArray(photos) || !photos.length) return [];
-      let current = [...photos];
-      const maxChars = 42000;
-      if (JSON.stringify(current).length <= maxChars) return current;
-      for (const st of [{ maxDim: 480, quality: 0.48 }, { maxDim: 360, quality: 0.40 }, { maxDim: 260, quality: 0.32 }]) {
-        current = await Promise.all(current.map(p => recompressDataUrl(p, st.maxDim, st.quality)));
-        if (JSON.stringify(current).length <= maxChars) return current;
-      }
-      const fitted = [];
-      for (const p of current) {
-        if (JSON.stringify([...fitted, p]).length <= maxChars) fitted.push(p);
-      }
-      return fitted;
+      // 照片由 Apps Script 上傳至雲端硬碟，保留全部原圖不裁切、不丟棄
+      return [...photos];
     }
 
     async function saveNoteToCloudWithRetry(note) {
