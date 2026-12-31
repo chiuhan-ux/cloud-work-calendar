@@ -455,6 +455,7 @@
     const KEY_GAS_URL = 'calendar_gas_url';
     const KEY_GAS_TOKEN = 'calendar_gas_token';
     const KEY_FOLDER_ID = 'calendar_drive_folder_id';
+    const KEY_USER_BACKUP = 'shared_calendar_user_backup_v1';
     const SYS_AUTH_NOTE_ID = '__SYS_AUTH__';
 
     // ==================== 應用程式狀態 ====================
@@ -519,6 +520,47 @@
 
     function isProductionHost() {
       return /(^|\.)github\.io$/i.test(location.hostname);
+    }
+
+    // 行動裝置捷徑 / PWA 儲存備援（避免部分瀏覽器重新整理時遺失 localStorage）
+    function readUserBackup() {
+      try {
+        const rawCookie = document.cookie.split('; ').find(r => r.startsWith('wc_user='));
+        if (rawCookie) {
+          const parsed = JSON.parse(decodeURIComponent(rawCookie.slice('wc_user='.length)));
+          if (parsed && parsed.role) return parsed;
+        }
+      } catch (e) {}
+      try {
+        if (window.name && window.name.startsWith('WC_USER:')) {
+          const parsed = JSON.parse(window.name.slice('WC_USER:'.length));
+          if (parsed && parsed.role) return parsed;
+        }
+      } catch (e) {}
+      return null;
+    }
+
+    function writeUserBackup(userObj) {
+      if (!userObj || !userObj.role) return;
+      try {
+        const compact = JSON.stringify({
+          name: userObj.name || '',
+          email: userObj.email || '',
+          role: userObj.role,
+          _pwdHash: userObj._pwdHash || ''
+        });
+        localStorage.setItem(KEY_USER_BACKUP, compact);
+        window.name = 'WC_USER:' + compact;
+        document.cookie = `wc_user=${encodeURIComponent(compact)}; max-age=2592000; path=/; SameSite=Lax`;
+      } catch (e) {}
+    }
+
+    function clearUserBackup() {
+      try {
+        localStorage.removeItem(KEY_USER_BACKUP);
+        if (window.name && window.name.startsWith('WC_USER:')) window.name = '';
+        document.cookie = 'wc_user=; max-age=0; path=/; SameSite=Lax';
+      } catch (e) {}
     }
 
     function isOwner() {
@@ -1025,6 +1067,16 @@
         if (rawUser) {
           const parsedUser = JSON.parse(rawUser);
           if (parsedUser && parsedUser.role) state.currentUser = parsedUser;
+        } else {
+          const backupUser = readUserBackup();
+          if (backupUser) state.currentUser = backupUser;
+        }
+        const rawBackup = localStorage.getItem(KEY_USER_BACKUP);
+        if ((!state.currentUser || !state.currentUser.email) && rawBackup) {
+          const parsedBackup = JSON.parse(rawBackup);
+          if (parsedBackup && parsedBackup.role === 'member' && parsedBackup.email) {
+            state.currentUser = parsedBackup;
+          }
         }
       } catch (e) {
         console.error('載入本機資料失敗:', e);
@@ -1059,6 +1111,11 @@
         localStorage.setItem(KEY_MEMOS, JSON.stringify(state.memos || []));
         localStorage.setItem(KEY_PERSONAL, JSON.stringify(state.personalMemos || {}));
         localStorage.setItem(KEY_USER, JSON.stringify(state.currentUser || {}));
+        if (state.currentUser?.role === 'member' && state.currentUser?.email) {
+          writeUserBackup(state.currentUser);
+        } else if (state.currentUser?.role === 'owner' && localStorage.getItem(KEY_OWNER_VERIFIED) === '1') {
+          writeUserBackup(state.currentUser);
+        }
       } catch (e) {
         console.error('儲存本機資料失敗:', e);
       }
@@ -1272,14 +1329,28 @@ function out(obj) {
                 }
               } catch (e) {}
             }
+            const localPhotoMap = new Map(
+              (state.memos || []).map(m => [String(m.id), Array.isArray(m.photos) ? m.photos : []])
+            );
             state.memos = res.notes
               .filter(n => n && n.id !== SYS_AUTH_NOTE_ID)
-              .map(n => ({
-                ...n,
-                date: normalizeDateStr(n.date),
-                time: normalizeTimeStr(n.time),
-                photos: Array.isArray(n.photos) ? n.photos : []
-              }));
+              .map(n => {
+                const cloudPhotos = Array.isArray(n.photos) ? n.photos : [];
+                const validCloudPhotos = cloudPhotos.filter(p => {
+                  const info = resolvePhotoInfo(p);
+                  return Boolean(info.src || info.originalUrl);
+                });
+                const localPhotos = localPhotoMap.get(String(n.id)) || [];
+                const mergedPhotos = validCloudPhotos.length
+                  ? validCloudPhotos
+                  : (localPhotos.length ? localPhotos : cloudPhotos);
+                return {
+                  ...n,
+                  date: normalizeDateStr(n.date),
+                  time: normalizeTimeStr(n.time),
+                  photos: mergedPhotos
+                };
+              });
           }
           if (res.auth && typeof res.auth === 'object') {
             if (typeof res.auth.ownerHash === 'string' && res.auth.ownerHash.startsWith('h_')) {
@@ -1292,11 +1363,16 @@ function out(obj) {
               state.memberHashes = { ...state.memberHashes, ...res.auth.memberHashes };
             }
           }
-          // 若雲端成員密碼表有更新，且目前為共用成員身分，驗證目前信箱是否仍符合密碼
-          if (!isOwner() && state.currentUser?.email) {
+          // 僅在雲端明確提供且非空的 memberHashes 與目前登入不符時才要求重登，避免舊版後端或暫時空值造成誤登出
+          const cloudMemberHashes = (res.auth && res.auth.memberHashes && typeof res.auth.memberHashes === 'object')
+            ? res.auth.memberHashes
+            : null;
+          if (!isOwner() && state.currentUser?.email && cloudMemberHashes) {
             const em = String(state.currentUser.email).trim().toLowerCase();
-            if (state.memberHashes[em] && state.currentUser._pwdHash && state.memberHashes[em] !== state.currentUser._pwdHash) {
+            const cloudHash = cloudMemberHashes[em];
+            if (cloudHash && state.currentUser._pwdHash && cloudHash !== state.currentUser._pwdHash) {
               state.currentUser = { name: '共用成員', email: '', role: 'member' };
+              clearUserBackup();
               toast('您的成員密碼已由管理者重設，請重新登入', 'info');
             }
           }
@@ -2114,6 +2190,7 @@ function out(obj) {
       document.getElementById('roleTabMember').onclick = () => setAccountRoleTab('member');
       document.getElementById('btnLogoutOwner').onclick = () => {
         localStorage.removeItem(KEY_OWNER_VERIFIED);
+        clearUserBackup();
         state.currentUser = { name: '共用成員', email: '', role: 'member' };
         saveAllLocal();
         renderAll();
@@ -2208,6 +2285,7 @@ function out(obj) {
           }
           localStorage.removeItem(KEY_OWNER_VERIFIED);
           state.currentUser = { name, email, role: 'member', _pwdHash: inputHash };
+          writeUserBackup(state.currentUser);
           saveAllLocal();
           renderAll();
           document.getElementById('modalAccount').classList.add('hidden');
@@ -2386,8 +2464,13 @@ function out(obj) {
                 targetNote.photos = cloudPhotos;
                 saveAllLocal();
               }
-              await callGas({ action: 'saveNote', note: targetNote });
-            } catch (err) {}
+              const saveRes = await callGas({ action: 'saveNote', note: targetNote });
+              if (saveRes && saveRes.status === 'error') {
+                toast(`雲端儲存照片失敗：${saveRes.message || '請檢查 Apps Script'}`, 'error');
+              }
+            } catch (err) {
+              toast('雲端同步連線失敗，照片暫存於本機', 'error');
+            }
           }
           toast('已儲存工地記事', 'success');
         }
