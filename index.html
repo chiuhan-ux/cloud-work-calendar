@@ -641,19 +641,22 @@
         : (fileId ? `https://drive.google.com/file/d/${encodeURIComponent(fileId)}/view` : '');
 
       const directOrigUrl = fileId
-        ? `https://drive.google.com/uc?export=view&id=${encodeURIComponent(fileId)}`
+        ? `https://lh3.googleusercontent.com/d/${encodeURIComponent(fileId)}=s0`
         : (/^https?:\/\//i.test(rawUrl) ? rawUrl : '');
 
       if (fileId) {
-        const thumb1 = `https://drive.google.com/thumbnail?id=${encodeURIComponent(fileId)}&sz=w1600`;
-        const thumb2 = `https://lh3.googleusercontent.com/d/${encodeURIComponent(fileId)}=s0`;
-        const thumb3 = `https://drive.google.com/uc?export=view&id=${encodeURIComponent(fileId)}`;
+        const full1 = `https://lh3.googleusercontent.com/d/${encodeURIComponent(fileId)}=s0`;
+        const full2 = `https://drive.google.com/uc?export=view&id=${encodeURIComponent(fileId)}`;
+        const full3 = `https://drive.google.com/thumbnail?id=${encodeURIComponent(fileId)}&sz=w4096`;
+        const isDataImg = rawUrl.startsWith('data:image/');
+        const normalizedRaw = rawUrl.replace(/([?&]sz=)w\d+/i, '$1w4096');
+        const primarySrc = isDataImg ? rawUrl : (normalizedRaw && /^https?:\/\//i.test(normalizedRaw) ? normalizedRaw : full1);
         return {
-          src: rawUrl.startsWith('data:image/') ? rawUrl : thumb1,
-          fallback1: rawUrl.startsWith('data:image/') ? thumb1 : thumb2,
-          fallback2: rawUrl.startsWith('data:image/') ? thumb2 : thumb3,
+          src: primarySrc,
+          fallback1: primarySrc === full1 ? full2 : full1,
+          fallback2: primarySrc === full3 ? full2 : full3,
           originalUrl: driveOrigUrl,
-          lightboxSrc: rawUrl.startsWith('data:image/') ? rawUrl : (directOrigUrl || thumb2 || thumb1),
+          lightboxSrc: isDataImg ? rawUrl : full1,
           diag: `DriveID:${fileId.slice(0, 10)}…`
         };
       }
@@ -1282,7 +1285,10 @@ function out(obj) {
         img.onclick = () => {
           const lbImg = document.getElementById('lightboxImg');
           const lbOpen = document.getElementById('btnLightboxOpenOriginal');
-          const fullSrc = img.dataset.lightboxFull || img.currentSrc || img.getAttribute('data-lightbox-src');
+          const rawCandidate = img.dataset.lightboxFull || img.getAttribute('data-lightbox-src') || img.currentSrc || '';
+          const fullSrc = rawCandidate.startsWith('data:image/')
+            ? rawCandidate
+            : rawCandidate.replace(/([?&]sz=)w\d+/i, '$1w4096');
           lbImg.dataset.errStep = '0'; lbImg.dataset.fallbackRendered = '0';
           lbImg.dataset.fb1 = img.dataset.fb1 || ''; lbImg.dataset.fb2 = img.dataset.fb2 || '';
           lbImg.onerror = () => handlePhotoImgError(lbImg);
@@ -1742,8 +1748,14 @@ function out(obj) {
       document.getElementById('btnCloseMemo').onclick = () => document.getElementById('modalMemo').classList.add('hidden');
       document.getElementById('btnCancelMemo').onclick = () => document.getElementById('modalMemo').classList.add('hidden');
       document.getElementById('inputMemoPhotos').onchange = async e => {
-        for (const f of Array.from(e.target.files || [])) {
-          try { state.draftPhotos.push(await compressImageFile(f)); } catch (err) {}
+        const files = Array.from(e.target.files || []);
+        for (const f of files) {
+          try {
+            if (f.size > 12 * 1024 * 1024) {
+              toast(`「${f.name}」超過 12MB，原圖上傳較容易逾時，建議單張上傳`, 'info');
+            }
+            state.draftPhotos.push(await compressImageFile(f));
+          } catch (err) {}
         }
         renderDraftPhotos();
       };
