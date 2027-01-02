@@ -3,103 +3,120 @@
 <head>
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0" />
-  <title>工作月曆｜多工地共用版</title>
+  <meta name="apple-mobile-web-app-capable" content="yes" />
+  <meta name="apple-mobile-web-app-title" content="工作月曆" />
+  <title>工作月曆｜共用多工地雲端月曆</title>
   <script src="https://cdn.tailwindcss.com"></script>
+  <link rel="preconnect" href="https://fonts.googleapis.com" />
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+  <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&display=swap" rel="stylesheet" />
+  <link id="faviconLink" rel="icon" type="image/png" href="" />
+  <link id="appleTouchIcon" rel="apple-touch-icon" sizes="180x180" href="apple-touch-icon.png?v=6" />
+  <link id="manifestLink" rel="manifest" href="" />
   <style>
-    @import url('https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700;800&display=swap');
     body {
-      font-family: 'Inter', -apple-system, BlinkMacSystemFont, 'Segoe UI', 'Noto Sans TC', sans-serif;
+      font-family: 'Inter', -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, sans-serif;
     }
-
-    /* 預設列印：月曆模式 */
+    .modal-backdrop {
+      background: rgba(15, 23, 42, 0.55);
+      backdrop-filter: blur(2px);
+    }
     @media print {
       .no-print { display: none !important; }
-      body { background: #ffffff !important; padding: 0 !important; }
-      body.print-mode-list #calendarViewPrintWrap { display: none !important; }
-      body.print-mode-list #printListSection { display: block !important; }
-      body:not(.print-mode-list) #printListSection { display: none !important; }
-      .print-flat { box-shadow: none !important; border: 1px solid #cbd5e1 !important; }
+      body { background: #fff !important; }
     }
   </style>
 </head>
-<body class="bg-slate-50 text-slate-800 antialiased min-h-screen">
-  <!-- 頂部導覽與控制列 -->
-  <header class="sticky top-0 z-30 bg-white/95 backdrop-blur border-b border-slate-200 no-print">
-    <div class="max-w-7xl mx-auto px-4 sm:px-6 py-3 flex flex-col gap-3">
-      <div class="flex flex-wrap items-center justify-between gap-3">
-        <!-- 品牌與雲端狀態 -->
-        <div class="flex items-center gap-3">
-          <div class="w-10 h-10 rounded-xl bg-indigo-600 text-white flex items-center justify-center font-extrabold text-lg shadow-sm">
-            曆
+<body class="bg-slate-50 text-slate-800 min-h-screen">
+  <!-- 頂部導覽列 -->
+  <header class="no-print sticky top-0 z-30 bg-white/95 backdrop-blur border-b border-slate-200">
+    <div class="max-w-7xl mx-auto px-3 sm:px-6 py-3 flex flex-wrap items-center justify-between gap-3">
+      <div class="flex items-center gap-3 min-w-0">
+        <img id="headerAppIcon" alt="工作月曆圖示" class="w-11 h-11 rounded-2xl shadow-sm border border-amber-300/60 shrink-0 bg-amber-300" />
+        <div class="min-w-0">
+          <div class="flex items-center gap-2 flex-wrap">
+            <h1 class="text-lg sm:text-xl font-bold text-slate-900 tracking-tight">工作月曆</h1>
+            <span class="px-2 py-0.5 text-[11px] font-semibold rounded-full bg-amber-100 text-amber-800 border border-amber-200">
+              多工地共用版
+            </span>
           </div>
-          <div>
-            <div class="flex items-center gap-2 flex-wrap">
-              <h1 class="text-lg sm:text-xl font-extrabold text-slate-900">工作月曆</h1>
-              <span class="px-2 py-0.5 rounded-full text-[11px] font-bold bg-amber-100 text-amber-800">多工地共用版</span>
-            </div>
-            <div id="syncStatusBadge" class="inline-flex items-center gap-1.5 text-xs font-medium text-slate-500">
-              <span id="syncDot" class="w-2 h-2 rounded-full bg-slate-400"></span>
-              <span id="syncStatusText">尚未連線主帳號雲端</span>
-            </div>
+          <div class="flex items-center gap-1.5 text-xs text-slate-500 mt-0.5">
+            <span id="syncDot" class="w-2 h-2 rounded-full bg-sky-500"></span>
+            <span id="syncText">預覽模式（尚未連線主帳號雲端）</span>
           </div>
-        </div>
-
-        <!-- 功能按鈕群 -->
-        <div class="flex flex-wrap items-center gap-2">
-          <button id="btnAccountModal" type="button" class="px-3 py-2 rounded-xl text-xs sm:text-sm font-semibold bg-indigo-50 text-indigo-700 border border-indigo-200 hover:bg-indigo-100 flex items-center gap-2">
-            <span id="accountBadgeAvatar" class="w-5 h-5 rounded-full bg-indigo-600 text-white text-[11px] flex items-center justify-center">主</span>
-            <span id="accountBadgeLabel">主帳號（管理者）</span>
-          </button>
-          <button id="btnToday" type="button" class="px-3 py-2 rounded-xl text-xs sm:text-sm font-semibold bg-white text-slate-700 border border-slate-200 hover:bg-slate-50">今天</button>
-          <button id="btnSyncNow" type="button" class="px-3 py-2 rounded-xl text-xs sm:text-sm font-semibold bg-emerald-50 text-emerald-700 border border-emerald-200 hover:bg-emerald-100">🔄 同步</button>
-          <button id="btnCloudSettings" type="button" class="owner-only px-3 py-2 rounded-xl text-xs sm:text-sm font-semibold bg-slate-100 text-slate-700 border border-slate-200 hover:bg-slate-200">☁️ 雲端共用設定</button>
-          <button id="btnOpenDrive" type="button" class="owner-only px-3 py-2 rounded-xl text-xs sm:text-sm font-semibold bg-amber-50 text-amber-800 border border-amber-200 hover:bg-amber-100">📁 雲端資料夾</button>
-          <button id="btnOpenAddMemo" type="button" class="px-3.5 py-2 rounded-xl text-xs sm:text-sm font-semibold bg-indigo-600 text-white hover:bg-indigo-700 shadow-sm">+ 新增記事</button>
         </div>
       </div>
 
-      <!-- 主視圖分頁 -->
-      <nav class="flex items-center gap-2 overflow-x-auto pb-0.5">
-        <button data-tab="calendar" type="button" class="tab-btn px-3.5 py-1.5 rounded-xl text-xs sm:text-sm font-bold bg-slate-900 text-white">工地共用月曆</button>
-        <button data-tab="personal" type="button" class="tab-btn px-3.5 py-1.5 rounded-xl text-xs sm:text-sm font-semibold bg-slate-100 text-slate-600 hover:bg-slate-200">個人記事</button>
-        <button data-tab="search" type="button" class="tab-btn px-3.5 py-1.5 rounded-xl text-xs sm:text-sm font-semibold bg-slate-100 text-slate-600 hover:bg-slate-200">綜合查詢</button>
-      </nav>
+      <div class="flex items-center gap-2 flex-wrap">
+        <div class="inline-flex rounded-xl bg-slate-100 p-1 border border-slate-200">
+          <button id="tabWorkCalendar" type="button" class="px-3 py-1.5 rounded-lg text-xs sm:text-sm font-semibold bg-white text-indigo-700 shadow-sm">
+            工地共用月曆
+          </button>
+          <button id="tabPersonal" type="button" class="px-3 py-1.5 rounded-lg text-xs sm:text-sm font-medium text-slate-600 hover:text-slate-900">
+            個人記事
+          </button>
+          <button id="tabSearch" type="button" class="px-3 py-1.5 rounded-lg text-xs sm:text-sm font-medium text-slate-600 hover:text-slate-900">
+            綜合查詢
+          </button>
+        </div>
+
+        <button id="btnOpenAccount" type="button" class="px-3 py-2 rounded-xl text-xs sm:text-sm font-semibold bg-indigo-50 text-indigo-700 hover:bg-indigo-100 border border-indigo-200 flex items-center gap-1.5">
+          <span id="accountBadgeAvatar" class="w-5 h-5 rounded-full bg-indigo-600 text-white text-[11px] flex items-center justify-center font-bold">主</span>
+          <span id="accountBadgeLabel">主帳號（管理者）</span>
+        </button>
+
+        <button id="btnToday" type="button" class="px-3 py-2 rounded-xl text-xs sm:text-sm font-medium bg-white hover:bg-slate-50 border border-slate-200">
+          今天
+        </button>
+        <button id="btnSyncNow" type="button" class="px-3 py-2 rounded-xl text-xs sm:text-sm font-semibold bg-emerald-50 text-emerald-700 hover:bg-emerald-100 border border-emerald-200">
+          🔄 同步
+        </button>
+        <button id="btnOpenCloud" type="button" class="owner-only px-3 py-2 rounded-xl text-xs sm:text-sm font-medium bg-white hover:bg-slate-50 border border-slate-200">
+          ☁️ 雲端共用設定
+        </button>
+        <button id="btnOpenDrive" type="button" class="owner-only px-3 py-2 rounded-xl text-xs sm:text-sm font-medium bg-amber-50 text-amber-800 hover:bg-amber-100 border border-amber-200">
+          📁 雲端資料夾
+        </button>
+        <button id="btnNewMemoTop" type="button" class="px-3.5 py-2 rounded-xl text-xs sm:text-sm font-semibold bg-indigo-600 text-white hover:bg-indigo-700 shadow-sm">
+          + 新增記事
+        </button>
+      </div>
     </div>
   </header>
 
-  <!-- 主內容區 -->
-  <main class="max-w-7xl mx-auto px-4 sm:px-6 py-6 space-y-6">
-    <!-- 視圖 1：工地共用月曆 -->
-    <section id="viewCalendar" class="space-y-6">
-      <!-- 控制列與列印按鈕 -->
-      <div class="bg-white rounded-2xl border border-slate-200 p-4 shadow-sm space-y-3 no-print">
+  <!-- 主內容 -->
+  <main class="max-w-7xl mx-auto px-3 sm:px-6 py-5 space-y-5">
+    <section id="viewCalendar" class="space-y-4">
+      <div class="bg-white rounded-2xl border border-slate-200 p-4 shadow-sm space-y-3">
         <div class="flex flex-wrap items-center justify-between gap-3">
-          <div class="flex flex-wrap items-center gap-2">
-            <button id="btnPrevMonth" type="button" class="w-9 h-9 rounded-xl border border-slate-200 hover:bg-slate-50 font-bold">&lt;</button>
+          <div class="flex items-center gap-2 flex-wrap">
+            <button id="btnPrevMonth" type="button" class="w-9 h-9 rounded-xl border border-slate-200 hover:bg-slate-50 font-bold">‹</button>
             <select id="selectYear" class="px-3 py-2 rounded-xl border border-slate-200 text-sm font-semibold bg-white"></select>
             <select id="selectMonth" class="px-3 py-2 rounded-xl border border-slate-200 text-sm font-semibold bg-white"></select>
-            <button id="btnNextMonth" type="button" class="w-9 h-9 rounded-xl border border-slate-200 hover:bg-slate-50 font-bold">&gt;</button>
-            <span id="monthCountBadge" class="px-2.5 py-1 rounded-full text-xs font-bold bg-indigo-50 text-indigo-700">本月 0 筆</span>
+            <button id="btnNextMonth" type="button" class="w-9 h-9 rounded-xl border border-slate-200 hover:bg-slate-50 font-bold">›</button>
+            <span id="monthCountBadge" class="px-2.5 py-1 rounded-full text-xs font-semibold bg-indigo-50 text-indigo-700">
+              本月 0 筆
+            </span>
           </div>
 
-          <div class="flex flex-wrap items-center gap-2">
-            <button id="btnManageSites" type="button" class="owner-only px-3 py-2 rounded-xl text-xs sm:text-sm font-semibold bg-emerald-50 text-emerald-700 border border-emerald-200 hover:bg-emerald-100">🏗 管理工地案名</button>
-            <button id="btnPrintCalendar" type="button" class="px-3 py-2 rounded-xl text-xs sm:text-sm font-semibold bg-white text-slate-700 border border-slate-200 hover:bg-slate-50">🖨 列印 / 匯出月曆</button>
-            <button id="btnPrintList" type="button" class="px-3 py-2 rounded-xl text-xs sm:text-sm font-semibold bg-indigo-50 text-indigo-700 border border-indigo-200 hover:bg-indigo-100">📋 條列式列印</button>
-            <button id="btnExportPdf" type="button" class="px-3 py-2 rounded-xl text-xs sm:text-sm font-semibold bg-slate-900 text-white hover:bg-slate-800">📄 匯出 PDF</button>
+          <div class="flex items-center gap-2 flex-wrap no-print">
+            <button id="btnManageSites" type="button" class="owner-only px-3.5 py-2 rounded-xl text-xs sm:text-sm font-semibold bg-teal-50 text-teal-700 hover:bg-teal-100 border border-teal-200">
+              🏗 管理工地案名
+            </button>
+            <button id="btnPrint" type="button" class="px-3.5 py-2 rounded-xl text-xs sm:text-sm font-medium bg-white hover:bg-slate-50 border border-slate-200">
+              🖨 列印 / 匯出月曆
+            </button>
           </div>
         </div>
 
-        <!-- 工地篩選 -->
-        <div class="flex items-center gap-2 flex-wrap">
-          <span class="text-xs font-semibold text-slate-500">工地篩選：</span>
+        <div class="flex items-center gap-2 flex-wrap pt-1">
+          <span class="text-xs font-medium text-slate-500">工地篩選：</span>
           <div id="siteFilterBar" class="flex items-center gap-2 flex-wrap"></div>
         </div>
       </div>
 
-      <!-- 月曆格子包裝（列印月曆時顯示） -->
-      <div id="calendarViewPrintWrap" class="bg-white rounded-2xl border border-slate-200 overflow-hidden shadow-sm print-flat">
-        <div class="grid grid-cols-7 border-b border-slate-200 bg-slate-50 text-center text-xs font-bold text-slate-600">
+      <div class="bg-white rounded-2xl border border-slate-200 shadow-sm overflow-hidden">
+        <div class="grid grid-cols-7 border-b border-slate-200 bg-slate-50 text-center text-xs font-semibold text-slate-600">
           <div class="py-2.5 text-rose-600">日</div>
           <div class="py-2.5">一</div>
           <div class="py-2.5">二</div>
@@ -111,59 +128,48 @@
         <div id="calendarGrid" class="grid grid-cols-7 divide-x divide-y divide-slate-200"></div>
       </div>
 
-      <!-- 條列式列印區塊 -->
-      <div id="printListSection" class="hidden bg-white rounded-2xl border border-slate-200 p-6 shadow-sm space-y-4">
-        <div class="flex flex-wrap items-center justify-between gap-2 border-b border-slate-200 pb-3">
-          <div>
-            <h2 id="printListTitle" class="text-xl font-bold text-slate-900">工作月曆條列式報表</h2>
-            <p id="printListMeta" class="text-xs text-slate-500 mt-0.5"></p>
-          </div>
-          <button id="btnBackToCalendarPrint" type="button" class="no-print px-3 py-1.5 rounded-xl text-xs font-semibold bg-slate-100 text-slate-700 hover:bg-slate-200">返回月曆預覽</button>
-        </div>
-        <div id="printListBody" class="space-y-2.5"></div>
-      </div>
-
-      <!-- 當日記事面板 -->
-      <div class="bg-white rounded-2xl border border-slate-200 p-4 sm:p-6 shadow-sm space-y-4">
-        <div class="flex flex-wrap items-center justify-between gap-3 border-b border-slate-100 pb-3">
+      <div class="bg-white rounded-2xl border border-slate-200 p-4 sm:p-5 shadow-sm space-y-4">
+        <div class="flex flex-wrap items-center justify-between gap-3">
           <div>
             <div class="flex items-center gap-2">
-              <h2 id="selectedDateTitle" class="text-lg sm:text-xl font-bold text-slate-900"></h2>
-              <span id="selectedDateBadge" class="hidden px-2 py-0.5 rounded-full text-xs font-bold bg-indigo-600 text-white">今天</span>
+              <h2 id="selectedDateTitle" class="text-lg font-bold text-slate-900"></h2>
+              <span id="selectedDateBadge" class="hidden px-2 py-0.5 rounded-full text-xs font-semibold bg-indigo-600 text-white">今天</span>
             </div>
             <p id="selectedDateMeta" class="text-xs text-slate-500 mt-0.5"></p>
           </div>
-          <button id="btnAddDayMemo" type="button" class="px-4 py-2 rounded-xl text-xs sm:text-sm font-semibold bg-indigo-600 text-white hover:bg-indigo-700">+ 新增當日記事（可拍照）</button>
+          <button id="btnAddDayMemo" type="button" class="px-4 py-2 rounded-xl text-sm font-semibold bg-indigo-600 text-white hover:bg-indigo-700">
+            + 新增當日記事（可拍照）
+          </button>
         </div>
 
-        <!-- 快速新增 -->
         <div class="flex flex-col sm:flex-row gap-2 no-print">
-          <select id="quickSiteSelect" class="px-3 py-2.5 rounded-xl border border-slate-200 text-sm font-semibold bg-white sm:w-48"></select>
-          <input id="quickTitleInput" type="text" placeholder="輸入快速記事標題，按 Enter 或點快速新增..." class="flex-1 px-3.5 py-2.5 rounded-xl border border-slate-200 text-sm focus:outline-none focus:ring-2 focus:ring-indigo-500" />
-          <button id="btnQuickAdd" type="button" class="px-5 py-2.5 rounded-xl text-sm font-semibold bg-indigo-600 text-white hover:bg-indigo-700 shrink-0">快速新增</button>
+          <select id="quickSiteSelect" class="sm:w-48 px-3 py-2.5 rounded-xl border border-slate-200 text-sm bg-white"></select>
+          <input id="quickMemoInput" type="text" placeholder="快速新增當日工作記事，按 Enter 立即儲存..." class="flex-1 px-3.5 py-2.5 rounded-xl border border-slate-200 text-sm" />
+          <button id="btnQuickAdd" type="button" class="px-5 py-2.5 rounded-xl text-sm font-semibold bg-indigo-600 text-white hover:bg-indigo-700">
+            快速新增
+          </button>
         </div>
 
         <div id="dayMemoList" class="space-y-3"></div>
       </div>
     </section>
 
-    <!-- 視圖 2：個人記事 -->
-    <section id="viewPersonal" class="hidden bg-white rounded-2xl border border-slate-200 p-4 sm:p-6 shadow-sm space-y-4">
-      <div class="flex flex-wrap items-center justify-between gap-3 border-b border-slate-100 pb-3">
+    <section id="viewPersonal" class="hidden bg-white rounded-2xl border border-slate-200 p-5 shadow-sm space-y-4">
+      <div class="flex flex-wrap items-center justify-between gap-3">
         <div>
-          <h2 class="text-lg font-bold text-slate-900">個人記事</h2>
-          <p class="text-xs text-slate-500">僅保存在本機瀏覽器，依登入信箱獨立隔離，不會上傳至共用雲端。</p>
+          <h2 class="text-lg font-bold text-slate-900">個人記事（依登入信箱獨立隔離）</h2>
+          <p class="text-xs text-slate-500">僅保存在目前裝置瀏覽器，不會上傳至共用工地試算表。</p>
         </div>
-        <button id="btnAddPersonalMemo" type="button" class="px-4 py-2 rounded-xl text-xs sm:text-sm font-semibold bg-indigo-600 text-white hover:bg-indigo-700">+ 新增個人記事</button>
+        <button id="btnAddPersonalMemo" type="button" class="px-4 py-2 rounded-xl text-sm font-semibold bg-indigo-600 text-white hover:bg-indigo-700">
+          + 新增個人記事
+        </button>
       </div>
       <div id="personalMemoList" class="space-y-3"></div>
     </section>
 
-    <!-- 視圖 3：綜合查詢 -->
-    <section id="viewSearch" class="hidden bg-white rounded-2xl border border-slate-200 p-4 sm:p-6 shadow-sm space-y-4">
-      <h2 class="text-lg font-bold text-slate-900">綜合查詢</h2>
+    <section id="viewSearch" class="hidden bg-white rounded-2xl border border-slate-200 p-5 shadow-sm space-y-4">
       <div class="grid grid-cols-1 sm:grid-cols-3 gap-3">
-        <input id="searchKeyword" type="text" placeholder="搜尋標題、內容、編輯者、日期..." class="px-3.5 py-2.5 rounded-xl border border-slate-200 text-sm" />
+        <input id="searchKeyword" type="text" placeholder="搜尋標題、內容或編輯者..." class="px-3.5 py-2.5 rounded-xl border border-slate-200 text-sm" />
         <select id="searchSite" class="px-3.5 py-2.5 rounded-xl border border-slate-200 text-sm bg-white"></select>
         <select id="searchStatus" class="px-3.5 py-2.5 rounded-xl border border-slate-200 text-sm bg-white">
           <option value="ALL">全部狀態</option>
@@ -176,43 +182,205 @@
     </section>
   </main>
 
-  <!-- 燈箱（原圖檢視） -->
-  <div id="modalLightbox" class="hidden fixed inset-0 z-50 bg-slate-950/90 flex items-center justify-center p-4">
-    <div class="relative max-w-5xl w-full flex flex-col items-center gap-3">
-      <div class="w-full flex items-center justify-end gap-2">
-        <a id="btnLightboxOpenOriginal" href="#" target="_blank" rel="noopener noreferrer" class="hidden px-4 py-2 rounded-xl bg-indigo-600 text-white text-xs sm:text-sm font-semibold hover:bg-indigo-700">🔗 開啟原圖</a>
-        <button id="btnCloseLightbox" type="button" class="px-4 py-2 rounded-xl bg-white text-slate-900 text-xs sm:text-sm font-semibold hover:bg-slate-100">✕ 關閉</button>
+  <!-- 彈窗 1：登入 / 切換共用成員身分 -->
+  <div id="modalAccount" class="hidden fixed inset-0 z-50 modal-backdrop flex items-center justify-center p-4 overflow-y-auto">
+    <div class="bg-white rounded-2xl max-w-lg w-full p-5 sm:p-6 shadow-xl space-y-4 my-auto max-h-[90vh] overflow-y-auto">
+      <div class="flex items-center justify-between">
+        <h3 class="text-lg font-bold text-slate-900">登入 / 切換共用成員身分</h3>
+        <button id="btnCloseAccount" type="button" class="w-8 h-8 rounded-lg hover:bg-slate-100 text-slate-500">✕</button>
       </div>
-      <img id="lightboxImg" src="" alt="現場照片原圖" class="max-h-[82vh] w-auto max-w-full rounded-2xl shadow-2xl bg-slate-900" />
+      <p class="text-xs text-slate-500 leading-relaxed">
+        共用成員登入各自名稱、信箱與個人密碼後，只會看到被指派的工地月曆；主管理者僅能管理工地指派，無法代登入其他成員帳號。
+      </p>
+
+      <div id="ownerSessionBanner" class="hidden p-3 rounded-xl bg-amber-50 border border-amber-200 flex items-center justify-between gap-2">
+        <div class="text-xs text-amber-900">
+          <div class="font-bold">👑 目前為主管理者模式</div>
+          <div>為確保紀錄真實性，主管理者無法直接點選其他成員代登入。</div>
+        </div>
+        <button id="btnLogoutOwner" type="button" class="px-3 py-1.5 rounded-lg text-xs font-semibold bg-white border border-amber-300 text-amber-900 shrink-0">
+          登出主帳號
+        </button>
+      </div>
+
+      <div id="roleTabsWrap" class="space-y-1.5">
+        <label class="block text-xs font-semibold text-slate-600">登入身分角色</label>
+        <div class="grid grid-cols-2 gap-2 p-1 rounded-xl bg-slate-100">
+          <button id="roleTabOwner" type="button" class="py-2 rounded-lg text-xs sm:text-sm font-semibold bg-white text-indigo-700 shadow-sm">
+            👑 主帳號（管理者）
+          </button>
+          <button id="roleTabMember" type="button" class="py-2 rounded-lg text-xs sm:text-sm font-semibold text-slate-600">
+            👷 共用成員
+          </button>
+        </div>
+      </div>
+
+      <form id="accountForm" class="space-y-3">
+        <div>
+          <label class="block text-xs font-semibold text-slate-600 mb-1">姓名 / 暱稱</label>
+          <input id="inputAccountName" type="text" required placeholder="例如：林葦旻 或 蔡總所長" class="w-full px-3.5 py-2.5 rounded-xl border border-slate-200 text-sm" />
+        </div>
+        <div>
+          <label class="block text-xs font-semibold text-slate-600 mb-1">Google 帳號 / 信箱</label>
+          <input id="inputAccountEmail" type="email" required placeholder="例如：weimin@tungwei.com.tw" class="w-full px-3.5 py-2.5 rounded-xl border border-slate-200 text-sm" />
+        </div>
+
+        <div id="ownerPasswordBlock" class="p-3 rounded-xl bg-amber-50/70 border border-amber-200 space-y-2">
+          <div id="ownerVerifyPasswordWrap" class="space-y-1.5">
+            <label class="block text-xs font-semibold text-amber-900">🔒 主管理者密碼</label>
+            <div class="relative">
+              <input id="inputOwnerPassword" type="password" placeholder="輸入主管理者密碼（預設 1234，登入後可修改）" class="w-full px-3.5 py-2.5 pr-11 rounded-xl border border-amber-300 bg-white text-sm" />
+              <button type="button" data-toggle-pwd="inputOwnerPassword" class="btn-toggle-pwd absolute right-2 top-1/2 -translate-y-1/2 px-2 py-1 text-xs text-slate-500 hover:text-slate-800" title="顯示或隱藏密碼">👁️</button>
+            </div>
+          </div>
+          <div id="ownerChangePasswordWrap" class="hidden space-y-1.5">
+            <label class="block text-xs font-semibold text-amber-900">🔑 修改主管理者新密碼（選填）</label>
+            <div class="relative">
+              <input id="inputNewOwnerPassword" type="password" placeholder="留空則維持原密碼；設定後自動加密同步雲端" class="w-full px-3.5 py-2.5 pr-11 rounded-xl border border-amber-300 bg-white text-sm" />
+              <button type="button" data-toggle-pwd="inputNewOwnerPassword" class="btn-toggle-pwd absolute right-2 top-1/2 -translate-y-1/2 px-2 py-1 text-xs text-slate-500 hover:text-slate-800" title="顯示或隱藏密碼">👁️</button>
+            </div>
+          </div>
+          <p class="text-[11px] text-amber-800">其他裝置若點選主帳號，必須輸入正確密碼才能解鎖；已連線雲端時會自動同步密碼。</p>
+        </div>
+
+        <div id="memberPasswordBlock" class="hidden p-3 rounded-xl bg-slate-50 border border-slate-200 space-y-1.5">
+          <label class="block text-xs font-semibold text-slate-700">🔑 成員個人專屬密碼（至少 4 碼）</label>
+          <div class="relative">
+            <input id="inputMemberPassword" type="password" placeholder="首次登入請自設密碼；綁定後他人無法冒用" class="w-full px-3.5 py-2.5 pr-11 rounded-xl border border-slate-200 bg-white text-sm" />
+            <button type="button" data-toggle-pwd="inputMemberPassword" class="btn-toggle-pwd absolute right-2 top-1/2 -translate-y-1/2 px-2 py-1 text-xs text-slate-500 hover:text-slate-800" title="顯示或隱藏密碼">👁️</button>
+          </div>
+          <p class="text-[11px] text-slate-500">若忘記密碼，請由主管理者於名單中點擊「重設密碼」。</p>
+        </div>
+
+        <button id="btnSubmitAccount" type="submit" class="w-full py-2.5 rounded-xl text-sm font-semibold text-white bg-indigo-600 hover:bg-indigo-700">
+          儲存並以此身分登入
+        </button>
+        <button id="btnResetLocalAuthCache" type="button" class="w-full py-2 rounded-xl text-xs font-semibold text-slate-600 bg-slate-100 hover:bg-slate-200">
+          ↻ 若跨裝置密碼不同步，點此重新拉取雲端密碼
+        </button>
+      </form>
+
+      <div id="memberCloudHint" class="hidden p-3 rounded-xl bg-amber-50 border border-amber-200 text-xs text-amber-900 space-y-1">
+        <div class="font-bold">⚠️ 此裝置尚未連線主帳號雲端</div>
+        <div>請先點「☁️ 雲端共用設定」貼上配對碼，或用瀏覽器開啟主帳號給的「共用配對連結」後再加入主畫面。</div>
+      </div>
+
+      <div id="ownerMemberDirectorySection" class="owner-only pt-3 border-t border-slate-100 space-y-2">
+        <div class="text-xs font-semibold text-slate-700">👥 已指派工地的共用成員名單（僅供檢視、重設密碼或移除）</div>
+        <div id="ownerMemberList" class="space-y-1.5"></div>
+      </div>
+
+      <div class="owner-only pt-3 border-t border-slate-100 flex items-center justify-between gap-2">
+        <span class="text-xs text-slate-400">想重新載入預設模擬範例？</span>
+        <button id="btnResetDemo" type="button" class="px-3 py-1.5 rounded-xl text-xs font-semibold bg-rose-50 text-rose-700 hover:bg-rose-100 border border-rose-200">
+          🔄 重置模擬範例資料
+        </button>
+      </div>
     </div>
   </div>
 
-  <!-- 記事編輯 Modal -->
-  <div id="modalMemo" class="hidden fixed inset-0 z-50 bg-slate-900/60 flex items-center justify-center p-4 overflow-y-auto">
-    <div class="bg-white rounded-2xl max-w-xl w-full p-6 shadow-xl space-y-4 my-auto">
-      <div class="flex items-center justify-between border-b border-slate-100 pb-3">
-        <h3 id="memoModalTitle" class="text-lg font-bold text-slate-900">新增記事</h3>
-        <button id="btnCloseMemoModal" type="button" class="text-slate-400 hover:text-slate-700 font-bold">✕</button>
+  <!-- 彈窗 2：管理工地案名 -->
+  <div id="modalSites" class="hidden fixed inset-0 z-50 modal-backdrop flex items-center justify-center p-4 overflow-y-auto">
+    <div class="bg-white rounded-2xl max-w-xl w-full p-5 sm:p-6 shadow-xl space-y-4 my-auto max-h-[90vh] overflow-y-auto">
+      <div class="flex items-center justify-between">
+        <h3 class="text-lg font-bold text-slate-900">🏗 管理工地案名與代表色</h3>
+        <button id="btnCloseSites" type="button" class="w-8 h-8 rounded-lg hover:bg-slate-100 text-slate-500">✕</button>
       </div>
-      <form id="memoForm" class="space-y-3">
+
+      <div class="p-3.5 rounded-xl bg-teal-50/70 border border-teal-200 space-y-2">
+        <div class="flex gap-2">
+          <input id="newSiteColor" type="color" value="#0d9488" class="w-12 h-10 rounded-lg border border-slate-200 cursor-pointer" />
+          <input id="newSiteName" type="text" placeholder="輸入新工地案名..." class="flex-1 px-3 py-2 rounded-xl border border-slate-200 bg-white text-sm" />
+          <button id="btnAddSite" type="button" class="px-4 py-2 rounded-xl text-sm font-semibold bg-teal-600 text-white hover:bg-teal-700">
+            + 新增工地
+          </button>
+        </div>
+        <input id="newSiteMembers" type="text" placeholder="選填：初始指派成員信箱（多個用半形逗號分隔）" class="w-full px-3 py-2 rounded-xl border border-slate-200 bg-white text-xs" />
+      </div>
+
+      <div id="siteManageList" class="space-y-2.5"></div>
+
+      <div class="flex justify-end gap-2 pt-2 border-t border-slate-100">
+        <button id="btnCancelSites" type="button" class="px-4 py-2 rounded-xl text-sm font-medium border border-slate-200 hover:bg-slate-50">取消</button>
+        <button id="btnSaveSites" type="button" class="px-4 py-2 rounded-xl text-sm font-semibold bg-emerald-600 text-white hover:bg-emerald-700">✓ 儲存變更</button>
+      </div>
+    </div>
+  </div>
+
+  <!-- 彈窗 3：雲端共用設定 -->
+  <div id="modalCloud" class="hidden fixed inset-0 z-50 modal-backdrop flex items-center justify-center p-4 overflow-y-auto">
+    <div class="bg-white rounded-2xl max-w-2xl w-full p-5 sm:p-6 shadow-xl space-y-4 my-auto max-h-[90vh] overflow-y-auto">
+      <div class="flex items-center justify-between">
+        <h3 class="text-lg font-bold text-slate-900">☁️ 雲端共用設定（Google 試算表＋Apps Script）</h3>
+        <button id="btnCloseCloud" type="button" class="w-8 h-8 rounded-lg hover:bg-slate-100 text-slate-500">✕</button>
+      </div>
+
+      <div class="space-y-3">
+        <div>
+          <label class="block text-xs font-semibold text-slate-600 mb-1">主要者 Google Apps Script 網頁應用程式網址（/exec）</label>
+          <input id="inputGasUrl" type="url" placeholder="https://script.google.com/macros/s/.../exec" class="w-full px-3.5 py-2.5 rounded-xl border border-slate-200 text-sm" />
+        </div>
         <div class="grid grid-cols-1 sm:grid-cols-2 gap-3">
           <div>
-            <label class="block text-xs font-semibold text-slate-600 mb-1">日期</label>
-            <input id="memoDate" type="date" required class="w-full px-3 py-2 rounded-xl border border-slate-200 text-sm" />
+            <label class="block text-xs font-semibold text-slate-600 mb-1">團隊共用存取密碼</label>
+            <input id="inputGasToken" type="text" placeholder="例如：889922" class="w-full px-3.5 py-2.5 rounded-xl border border-slate-200 text-sm" />
           </div>
           <div>
-            <label class="block text-xs font-semibold text-slate-600 mb-1">時間（選填）</label>
-            <input id="memoTime" type="time" class="w-full px-3 py-2 rounded-xl border border-slate-200 text-sm" />
+            <label class="block text-xs font-semibold text-slate-600 mb-1">雲端資料夾網址 / ID（選填）</label>
+            <input id="inputFolderId" type="text" placeholder="留空可自動建立" class="w-full px-3.5 py-2.5 rounded-xl border border-slate-200 text-sm" />
           </div>
         </div>
-        <div id="memoSiteRow" class="grid grid-cols-1 sm:grid-cols-2 gap-3">
+
+        <div class="flex flex-wrap gap-2">
+          <button id="btnSaveCloud" type="button" class="px-4 py-2 rounded-xl text-sm font-semibold bg-indigo-600 text-white hover:bg-indigo-700">儲存並連線</button>
+          <button id="btnCopyPairLink" type="button" class="px-4 py-2 rounded-xl text-sm font-semibold bg-amber-500 text-white hover:bg-amber-600">📲 複製共用配對連結</button>
+          <button id="btnCopyGasCode" type="button" class="px-4 py-2 rounded-xl text-sm font-semibold bg-slate-800 text-white hover:bg-slate-900">📋 複製 Apps Script 程式碼</button>
+          <button id="btnDownloadAppIcon" type="button" class="px-4 py-2 rounded-xl text-sm font-semibold bg-amber-100 text-amber-900 hover:bg-amber-200 border border-amber-300">📥 下載 iPhone 桌面圖示 (apple-touch-icon.png)</button>
+        </div>
+        <p class="text-[11px] text-slate-500">提示：iPhone「加入主畫面」必須讀取實體 PNG 檔，請點上方按鈕下載 <code class="px-1 py-0.5 rounded bg-slate-100">apple-touch-icon.png</code> 並上傳至 GitHub 與 <code class="px-1 py-0.5 rounded bg-slate-100">index.html</code> 同一個資料夾，重新加入主畫面即可顯示混凝土車圖示。</p>
+
+        <div class="p-3.5 rounded-xl bg-slate-50 border border-slate-200 space-y-2">
+          <label class="block text-xs font-semibold text-slate-700">📱 iPhone 桌面捷徑快速配對碼（若捷徑顯示「尚未連線主帳號雲端」）</label>
+          <div class="flex gap-2">
+            <input id="inputQuickPairCode" type="text" placeholder="貼上 PC 複製的配對連結或 #sync_config=..." class="flex-1 px-3 py-2 rounded-xl border border-slate-200 bg-white text-xs" />
+            <button id="btnApplyQuickPairCode" type="button" class="px-3.5 py-2 rounded-xl text-xs font-semibold bg-emerald-600 text-white hover:bg-emerald-700 shrink-0">套用配對</button>
+          </div>
+        </div>
+
+        <details class="rounded-xl border border-slate-200 p-3 bg-slate-50">
+          <summary class="text-xs font-semibold text-indigo-700 cursor-pointer">查看 Apps Script 後端程式碼（支援 saveAuth 密碼同步與防截斷）</summary>
+          <pre id="gasCodePreview" class="mt-2 text-[11px] bg-slate-900 text-slate-100 p-3 rounded-lg overflow-x-auto"></pre>
+        </details>
+      </div>
+    </div>
+  </div>
+
+  <!-- 彈窗 4：新增 / 編輯記事 -->
+  <div id="modalMemo" class="hidden fixed inset-0 z-50 modal-backdrop flex items-center justify-center p-4 overflow-y-auto">
+    <div class="bg-white rounded-2xl max-w-lg w-full p-5 sm:p-6 shadow-xl space-y-4 my-auto max-h-[90vh] overflow-y-auto">
+      <div class="flex items-center justify-between">
+        <h3 id="memoModalTitle" class="text-lg font-bold text-slate-900">新增工作記事</h3>
+        <button id="btnCloseMemo" type="button" class="w-8 h-8 rounded-lg hover:bg-slate-100 text-slate-500">✕</button>
+      </div>
+      <form id="memoForm" class="space-y-3">
+        <div class="grid grid-cols-2 gap-3">
+          <div>
+            <label class="block text-xs font-semibold text-slate-600 mb-1">日期</label>
+            <input id="inputMemoDate" type="date" required class="w-full px-3 py-2 rounded-xl border border-slate-200 text-sm" />
+          </div>
+          <div>
+            <label class="block text-xs font-semibold text-slate-600 mb-1">時間</label>
+            <input id="inputMemoTime" type="time" class="w-full px-3 py-2 rounded-xl border border-slate-200 text-sm" />
+          </div>
+        </div>
+        <div id="memoSiteRow" class="grid grid-cols-2 gap-3">
           <div>
             <label class="block text-xs font-semibold text-slate-600 mb-1">工地案名</label>
-            <select id="memoSite" class="w-full px-3 py-2 rounded-xl border border-slate-200 text-sm bg-white"></select>
+            <select id="inputMemoSite" class="w-full px-3 py-2 rounded-xl border border-slate-200 text-sm bg-white"></select>
           </div>
           <div>
             <label class="block text-xs font-semibold text-slate-600 mb-1">狀態</label>
-            <select id="memoStatus" class="w-full px-3 py-2 rounded-xl border border-slate-200 text-sm bg-white">
+            <select id="inputMemoStatus" class="w-full px-3 py-2 rounded-xl border border-slate-200 text-sm bg-white">
               <option value="待辦">待辦</option>
               <option value="進行中">進行中</option>
               <option value="已完成">已完成</option>
@@ -221,308 +389,755 @@
         </div>
         <div>
           <label class="block text-xs font-semibold text-slate-600 mb-1">標題</label>
-          <input id="memoTitle" type="text" required class="w-full px-3 py-2 rounded-xl border border-slate-200 text-sm" />
+          <input id="inputMemoTitle" type="text" required placeholder="例如：今日下午出土" class="w-full px-3.5 py-2 rounded-xl border border-slate-200 text-sm" />
         </div>
         <div>
           <label class="block text-xs font-semibold text-slate-600 mb-1">內容說明</label>
-          <textarea id="memoContent" rows="3" class="w-full px-3 py-2 rounded-xl border border-slate-200 text-sm"></textarea>
+          <textarea id="inputMemoContent" rows="3" placeholder="填寫施工進度、車次或注意事項..." class="w-full px-3.5 py-2 rounded-xl border border-slate-200 text-sm"></textarea>
         </div>
         <div>
-          <label class="block text-xs font-semibold text-slate-600 mb-1">現場照片（保留原圖上傳，建議單次 1～2 張）</label>
-          <input id="memoPhotoInput" type="file" accept="image/*" multiple class="w-full text-xs text-slate-600" />
-          <div id="memoPhotoPreviewList" class="mt-2 grid grid-cols-3 gap-2"></div>
+          <label class="block text-xs font-semibold text-slate-600 mb-1">現場照片（可多選，上傳至雲端硬碟保留原圖）</label>
+          <input id="inputMemoPhotos" type="file" accept="image/*" multiple class="block w-full text-xs text-slate-500 file:mr-3 file:py-2 file:px-3 file:rounded-xl file:border-0 file:bg-indigo-50 file:text-indigo-700 file:font-semibold" />
+          <div id="memoPhotoPreview" class="mt-2 grid grid-cols-3 gap-2"></div>
         </div>
         <div class="flex justify-end gap-2 pt-2">
-          <button id="btnCancelMemoModal" type="button" class="px-4 py-2 rounded-xl text-sm font-semibold bg-slate-100 text-slate-700">取消</button>
+          <button id="btnCancelMemo" type="button" class="px-4 py-2 rounded-xl text-sm font-medium border border-slate-200 hover:bg-slate-50">取消</button>
           <button type="submit" class="px-5 py-2 rounded-xl text-sm font-semibold bg-indigo-600 text-white hover:bg-indigo-700">儲存記事</button>
         </div>
       </form>
     </div>
   </div>
 
-  <!-- 帳號與權限 Modal -->
-  <div id="modalAccount" class="hidden fixed inset-0 z-50 bg-slate-900/60 flex items-center justify-center p-4 overflow-y-auto">
-    <div class="bg-white rounded-2xl max-w-lg w-full p-6 shadow-xl space-y-4 my-auto">
-      <div class="flex items-center justify-between border-b border-slate-100 pb-3">
-        <h3 class="text-lg font-bold text-slate-900">登入 / 切換共用成員身分</h3>
-        <button id="btnCloseAccountModal" type="button" class="text-slate-400 hover:text-slate-700 font-bold">✕</button>
+  <!-- 彈窗 5：照片大圖預覽 -->
+  <div id="modalLightbox" class="hidden fixed inset-0 z-[70] modal-backdrop flex items-center justify-center p-3 sm:p-6">
+    <div class="relative max-w-5xl w-full flex flex-col items-center">
+      <div class="mb-2 self-end flex items-center gap-2">
+        <a id="btnLightboxOpenOriginal" href="#" target="_blank" rel="noopener" class="hidden px-3 py-1.5 rounded-xl bg-indigo-600 text-white text-xs font-bold shadow hover:bg-indigo-700">🔗 開啟原圖</a>
+        <button id="btnCloseLightbox" type="button" class="px-3 py-1.5 rounded-xl bg-white/90 text-slate-900 text-xs font-bold shadow">✕ 關閉</button>
       </div>
-      <div class="grid grid-cols-2 gap-2 p-1 rounded-xl bg-slate-100">
-        <button id="roleTabOwner" type="button" class="py-2 rounded-lg text-xs sm:text-sm font-semibold bg-white text-indigo-700 shadow-sm">👑 主帳號</button>
-        <button id="roleTabMember" type="button" class="py-2 rounded-lg text-xs sm:text-sm font-semibold text-slate-600">👷 共用成員</button>
-      </div>
-
-      <div id="ownerPasswordBlock" class="space-y-3">
-        <div id="ownerVerifyPasswordWrap" class="space-y-2">
-          <label class="block text-xs font-semibold text-slate-600">主管理者密碼</label>
-          <input id="ownerPasswordInput" type="password" placeholder="輸入主管理者密碼" class="w-full px-3 py-2 rounded-xl border border-slate-200 text-sm" />
-          <button id="btnOwnerLogin" type="button" class="w-full py-2.5 rounded-xl bg-indigo-600 text-white text-sm font-semibold hover:bg-indigo-700">登入主帳號</button>
-        </div>
-        <div id="ownerChangePasswordWrap" class="hidden space-y-2 pt-2 border-t border-slate-100">
-          <label class="block text-xs font-semibold text-slate-600">修改主管理者新密碼（選填）</label>
-          <input id="ownerNewPasswordInput" type="password" placeholder="至少 4 碼" class="w-full px-3 py-2 rounded-xl border border-slate-200 text-sm" />
-          <button id="btnSaveOwnerPassword" type="button" class="w-full py-2 rounded-xl bg-slate-900 text-white text-sm font-semibold">更新主管理者密碼</button>
-        </div>
-      </div>
-
-      <div id="memberPasswordBlock" class="hidden space-y-3">
-        <div>
-          <label class="block text-xs font-semibold text-slate-600 mb-1">姓名 / 暱稱</label>
-          <input id="memberNameInput" type="text" class="w-full px-3 py-2 rounded-xl border border-slate-200 text-sm" />
-        </div>
-        <div>
-          <label class="block text-xs font-semibold text-slate-600 mb-1">Google 帳號 / 信箱</label>
-          <input id="memberEmailInput" type="email" class="w-full px-3 py-2 rounded-xl border border-slate-200 text-sm" />
-        </div>
-        <div>
-          <label class="block text-xs font-semibold text-slate-600 mb-1">成員個人專屬密碼（至少 4 碼）</label>
-          <input id="memberPasswordInput" type="password" class="w-full px-3 py-2 rounded-xl border border-slate-200 text-sm" />
-        </div>
-        <button id="btnSaveMemberLogin" type="button" class="w-full py-2.5 rounded-xl bg-indigo-600 text-white text-sm font-semibold hover:bg-indigo-700">儲存並以此身分登入</button>
-      </div>
+      <img id="lightboxImg" referrerpolicy="no-referrer" alt="現場照片預覽" class="w-full max-h-[85vh] object-contain rounded-2xl shadow-2xl bg-slate-950" />
     </div>
   </div>
 
-  <!-- 雲端共用設定 Modal -->
-  <div id="modalCloudSettings" class="hidden fixed inset-0 z-50 bg-slate-900/60 flex items-center justify-center p-4 overflow-y-auto">
-    <div class="bg-white rounded-2xl max-w-xl w-full p-6 shadow-xl space-y-4 my-auto">
-      <div class="flex items-center justify-between border-b border-slate-100 pb-3">
-        <h3 class="text-lg font-bold text-slate-900">☁️ 雲端共用設定</h3>
-        <button id="btnCloseCloudSettings" type="button" class="text-slate-400 hover:text-slate-700 font-bold">✕</button>
-      </div>
-      <div class="space-y-3">
-        <div>
-          <label class="block text-xs font-semibold text-slate-600 mb-1">Google Apps Script 網址（/exec）</label>
-          <input id="gasUrlInput" type="url" class="w-full px-3 py-2 rounded-xl border border-slate-200 text-sm" />
-        </div>
-        <div>
-          <label class="block text-xs font-semibold text-slate-600 mb-1">團隊共用存取密碼（Token）</label>
-          <input id="gasTokenInput" type="text" class="w-full px-3 py-2 rounded-xl border border-slate-200 text-sm" />
-        </div>
-        <div>
-          <label class="block text-xs font-semibold text-slate-600 mb-1">雲端資料夾網址 / ID（選填，留空可自動建立）</label>
-          <input id="driveFolderInput" type="text" placeholder="留空可自動建立" class="w-full px-3 py-2 rounded-xl border border-slate-200 text-sm" />
-        </div>
-        <div class="flex flex-wrap gap-2 pt-2">
-          <button id="btnSaveCloudSettings" type="button" class="px-4 py-2 rounded-xl bg-indigo-600 text-white text-sm font-semibold">儲存設定</button>
-          <button id="btnCopyGasCode" type="button" class="px-4 py-2 rounded-xl bg-slate-100 text-slate-800 text-sm font-semibold hover:bg-slate-200">📋 複製 Apps Script 程式碼</button>
-        </div>
-      </div>
-    </div>
-  </div>
-
-  <!-- 管理工地案名 Modal -->
-  <div id="modalSites" class="hidden fixed inset-0 z-50 bg-slate-900/60 flex items-center justify-center p-4 overflow-y-auto">
-    <div class="bg-white rounded-2xl max-w-lg w-full p-6 shadow-xl space-y-4 my-auto">
-      <div class="flex items-center justify-between border-b border-slate-100 pb-3">
-        <h3 class="text-lg font-bold text-slate-900">🏗 管理工地案名與指派</h3>
-        <button id="btnCloseSitesModal" type="button" class="text-slate-400 hover:text-slate-700 font-bold">✕</button>
-      </div>
-      <div class="flex gap-2">
-        <input id="newSiteName" type="text" placeholder="新工地案名" class="flex-1 px-3 py-2 rounded-xl border border-slate-200 text-sm" />
-        <input id="newSiteColor" type="color" value="#4f46e5" class="w-12 h-10 rounded-xl border border-slate-200" />
-        <button id="btnAddSite" type="button" class="px-4 py-2 rounded-xl bg-indigo-600 text-white text-sm font-semibold">新增</button>
-      </div>
-      <div id="siteListContainer" class="space-y-2 max-h-72 overflow-y-auto"></div>
-    </div>
-  </div>
-
-  <!-- 吐司提示 -->
-  <div id="toastContainer" class="fixed bottom-5 right-5 z-50 space-y-2 no-print"></div>
+  <!-- 吐司通知 -->
+  <div id="toastBox" class="fixed bottom-5 right-5 z-[80] space-y-2 pointer-events-none"></div>
 
   <script>
-    const STORAGE_KEY = 'CLOUD_WORK_CALENDAR_V1';
-    const WEEKDAYS = ['週日', '週一', '週二', '週三', '週四', '週五', '週六'];
+    const WEEKDAYS = ['星期日', '星期一', '星期二', '星期三', '星期四', '星期五', '星期六'];
     const TW_HOLIDAYS = {
-      '01-01': '元旦',
-      '02-28': '和平紀念日',
-      '04-04': '兒童節',
-      '04-05': '清明節',
-      '10-10': '國慶日',
-      '12-25': '行憲紀念日'
+      '01-01': '元旦', '02-28': '和平紀念日', '04-04': '兒童節', '04-05': '清明節',
+      '05-01': '勞動節', '10-10': '國慶日', '12-25': '行憲紀念日'
+    };
+    const EN_MONTH_MAP = {
+      jan: '01', feb: '02', mar: '03', apr: '04', may: '05', jun: '06',
+      jul: '07', aug: '08', sep: '09', oct: '10', nov: '11', dec: '12'
     };
 
+    const KEY_MEMOS = 'shared_calendar_memos_v4';
+    const KEY_PERSONAL = 'shared_calendar_personal_v4';
+    const KEY_SITES = 'shared_calendar_sites_v4';
+    const KEY_USER = 'shared_calendar_user_v4';
+    const KEY_OWNER_PROFILE = 'shared_calendar_owner_profile_v4';
+    const KEY_OWNER_HASH = 'shared_calendar_owner_hash_v6';
+    const KEY_OWNER_VERIFIED = 'shared_calendar_owner_verified_v1';
+    const KEY_MEMBER_HASHES = 'shared_calendar_member_hashes_v7';
+    const KEY_GAS_URL = 'calendar_gas_url';
+    const KEY_GAS_TOKEN = 'calendar_gas_token';
+    const KEY_FOLDER_ID = 'calendar_drive_folder_id';
+    const KEY_USER_BACKUP = 'shared_calendar_user_backup_v1';
+    const SYS_AUTH_NOTE_ID = '__SYS_AUTH__';
+
+    const nowDate = new Date();
     const state = {
-      viewYear: new Date().getFullYear(),
-      viewMonth: new Date().getMonth(),
-      selectedDate: formatDateYMD(new Date()),
       activeTab: 'calendar',
+      viewYear: nowDate.getFullYear(),
+      viewMonth: nowDate.getMonth(),
+      selectedDate: formatDateYMD(nowDate),
       selectedSiteFilter: 'ALL',
-      accountTabMode: 'owner',
-      role: 'owner',
-      ownerPasswordHash: '03ac674216f3e15c761ee1a5e255f067953623c8b388b4459e13f978d7c846f4', // 預設 1234
-      currentUser: { name: '管理者', email: '' },
-      gasUrl: '',
-      gasToken: '23474275',
-      driveFolderId: '',
-      sites: [
-        { id: 's1', name: '內湖新建工程', color: '#4f46e5', members: [] },
-        { id: 's2', name: '三重管線工程', color: '#0ea5e9', members: [] }
-      ],
+      sites: [],
       memos: [],
       personalMemos: {},
+      ownerProfile: { name: '主帳號（管理者）', email: 'owner@gmail.com' },
+      currentUser: { name: '主帳號（管理者）', email: 'owner@gmail.com', role: 'owner' },
+      ownerHash: '',
+      memberHashes: {},
+      accountTabMode: 'owner',
+      gasUrl: localStorage.getItem(KEY_GAS_URL) || '',
+      gasToken: localStorage.getItem(KEY_GAS_TOKEN) || '',
+      driveFolderId: localStorage.getItem(KEY_FOLDER_ID) || '',
       editingMemoId: null,
-      editingPersonal: false,
-      draftPhotos: []
+      editingIsPersonal: false,
+      draftPhotos: [],
+      draftSites: []
     };
 
     function formatDateYMD(d) {
-      return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`;
+      const y = d.getFullYear();
+      const m = String(d.getMonth() + 1).padStart(2, '0');
+      const day = String(d.getDate()).padStart(2, '0');
+      return `${y}-${m}-${day}`;
+    }
+
+    function normalizePasswordInput(str) {
+      return String(str || '')
+        .replace(/[\uFF01-\uFF5E]/g, ch => String.fromCharCode(ch.charCodeAt(0) - 0xFEE0))
+        .replace(/\u3000/g, ' ')
+        .trim();
+    }
+
+    function simpleHash(str) {
+      const s = normalizePasswordInput(str);
+      let h = 2166136261;
+      for (let i = 0; i < s.length; i++) {
+        h ^= s.charCodeAt(i);
+        h = Math.imul(h, 16777619);
+      }
+      return 'h_' + (h >>> 0).toString(16);
     }
 
     function escapeHtml(str) {
-      return String(str ?? '')
-        .replace(/&/g, '&amp;')
-        .replace(/</g, '&lt;')
-        .replace(/>/g, '&gt;')
-        .replace(/"/g, '&quot;')
-        .replace(/'/g, '&#39;');
+      return String(str || '')
+        .replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;')
+        .replace(/"/g, '&quot;').replace(/'/g, '&#39;');
     }
 
-    function toast(msg, type = 'success') {
-      const box = document.getElementById('toastContainer');
-      if (!box) return;
-      const el = document.createElement('div');
-      const cls = type === 'error'
-        ? 'bg-rose-600 text-white'
-        : type === 'info'
-          ? 'bg-slate-900 text-white'
-          : 'bg-emerald-600 text-white';
-      el.className = `px-4 py-2.5 rounded-xl text-sm font-semibold shadow-lg ${cls}`;
-      el.textContent = msg;
-      box.appendChild(el);
-      setTimeout(() => el.remove(), 3200);
+    function isProductionHost() {
+      return /(^|\.)github\.io$/i.test(location.hostname);
+    }
+
+    function readUserBackup() {
+      try {
+        const rawCookie = document.cookie.split('; ').find(r => r.startsWith('wc_user='));
+        if (rawCookie) {
+          const parsed = JSON.parse(decodeURIComponent(rawCookie.slice('wc_user='.length)));
+          if (parsed && parsed.role) return parsed;
+        }
+      } catch (e) {}
+      try {
+        if (window.name && window.name.startsWith('WC_USER:')) {
+          const parsed = JSON.parse(window.name.slice('WC_USER:'.length));
+          if (parsed && parsed.role) return parsed;
+        }
+      } catch (e) {}
+      try {
+        const rawLs = localStorage.getItem(KEY_USER_BACKUP);
+        if (rawLs) {
+          const parsed = JSON.parse(rawLs);
+          if (parsed && parsed.role) return parsed;
+        }
+      } catch (e) {}
+      return null;
+    }
+
+    function writeUserBackup(userObj) {
+      if (!userObj || !userObj.role) return;
+      try {
+        const compact = JSON.stringify({
+          name: userObj.name || '', email: userObj.email || '',
+          role: userObj.role, _pwdHash: userObj._pwdHash || ''
+        });
+        localStorage.setItem(KEY_USER_BACKUP, compact);
+        window.name = 'WC_USER:' + compact;
+        document.cookie = `wc_user=${encodeURIComponent(compact)}; max-age=2592000; path=/; SameSite=Lax`;
+      } catch (e) {}
+    }
+
+    function clearUserBackup() {
+      try {
+        localStorage.removeItem(KEY_USER_BACKUP);
+        if (window.name && window.name.startsWith('WC_USER:')) window.name = '';
+        document.cookie = 'wc_user=; max-age=0; path=/; SameSite=Lax';
+      } catch (e) {}
     }
 
     function isOwner() {
-      return state.role === 'owner';
+      return state.currentUser?.role === 'owner';
     }
 
-    function saveAllLocal() {
+    function normalizeDateStr(raw) {
+      if (!raw) return formatDateYMD(new Date());
+      const s = String(raw).trim();
+      const iso = s.match(/^(\d{4})[-/](\d{1,2})[-/](\d{1,2})/);
+      if (iso) return `${iso[1]}-${iso[2].padStart(2, '0')}-${iso[3].padStart(2, '0')}`;
+      const mdy = s.match(/^(\d{1,2})\/(\d{1,2})\/(\d{4})$/);
+      if (mdy) return `${mdy[3]}-${mdy[1].padStart(2, '0')}-${mdy[2].padStart(2, '0')}`;
+      const enFull = s.match(/^[A-Za-z]{3}\s+([A-Za-z]{3})\s+(\d{1,2})\s+(\d{4})/);
+      if (enFull) {
+        const mm = EN_MONTH_MAP[enFull[1].toLowerCase()];
+        if (mm) return `${enFull[3]}-${mm}-${enFull[2].padStart(2, '0')}`;
+      }
+      const parsed = new Date(s);
+      if (!isNaN(parsed.getTime())) return formatDateYMD(parsed);
+      return s.slice(0, 10);
+    }
+
+    function normalizeTimeStr(raw) {
+      if (!raw) return '';
+      const s = String(raw).trim();
+      const hm = s.match(/^(\d{1,2}):(\d{2})/);
+      if (hm) return `${hm[1].padStart(2, '0')}:${hm[2]}`;
+      const parsed = new Date(s);
+      if (!isNaN(parsed.getTime()) && s.length > 8) {
+        return `${String(parsed.getHours()).padStart(2, '0')}:${String(parsed.getMinutes()).padStart(2, '0')}`;
+      }
+      return '';
+    }
+
+    function extractDriveFileId(url) {
+      const s = String(url || '').trim();
+      if (!s) return '';
+      let m = s.match(/\/file\/d\/([a-zA-Z0-9_-]{10,})/);
+      if (m) return m[1];
+      m = s.match(/[?&]id=([a-zA-Z0-9_-]{10,})/);
+      if (m) return m[1];
+      m = s.match(/googleusercontent\.com\/d\/([a-zA-Z0-9_-]{10,})/);
+      if (m) return m[1];
+      if (/^[a-zA-Z0-9_-]{20,60}$/.test(s) && !s.startsWith('data') && !s.startsWith('http')) return s;
+      return '';
+    }
+
+    function resolvePhotoInfo(photo) {
+      let item = photo;
+      let driveFileUrl = '';
+      let rawUrl = '';
+      let fileId = '';
+      let diag = '';
+      if (typeof item === 'string') {
+        const trimmed = item.trim();
+        if ((trimmed.startsWith('{') && trimmed.endsWith('}')) || (trimmed.startsWith('"') && trimmed.endsWith('"'))) {
+          try { item = JSON.parse(trimmed); } catch (e) {}
+        }
+      }
+      if (item && typeof item === 'object') {
+        driveFileUrl = String(item.driveFileUrl || item.driveUrl || item.webViewLink || item.viewUrl || item.alternateLink || '').trim();
+        const mimeType = String(item.mimeType || item.type || 'image/jpeg').trim();
+        const rawBase64 = String(item.base64Data || item.imageBase64 || item.imgBase64 || '').trim();
+        rawUrl = String(
+          item.thumbnailUrl || item.thumbUrl || item.thumbnail || item.url || driveFileUrl ||
+          item.fileUrl || item.downloadUrl || item.src || item.dataUrl ||
+          item.data || item.base64 || item.image || item.img || item.href || item.content ||
+          item.webContentLink || item.link || ''
+        ).trim();
+        if (!rawUrl && rawBase64) rawUrl = rawBase64.startsWith('data:') ? rawBase64 : `data:${mimeType};base64,${rawBase64}`;
+        fileId = String(item.fileId || item.driveFileId || item.driveId || item.file_id || item.id || '').trim();
+        if (!fileId && driveFileUrl) fileId = extractDriveFileId(driveFileUrl);
+        if (!fileId && rawUrl) fileId = extractDriveFileId(rawUrl);
+        diag = `物件(id:${fileId ? '有' : '空'},drive:${driveFileUrl ? '有' : '空'},url:${rawUrl ? rawUrl.slice(0, 12) + '…' : '空'})`;
+      } else {
+        rawUrl = String(item || '').trim();
+        fileId = extractDriveFileId(rawUrl);
+        diag = rawUrl ? `${rawUrl.slice(0, 18)}…(${rawUrl.length}字)` : '空值';
+      }
+
+      if (rawUrl.startsWith('//')) rawUrl = 'https:' + rawUrl;
+      if (!fileId && rawUrl && !rawUrl.startsWith('data:') && !/^https?:\/\//i.test(rawUrl)) {
+        if (rawUrl.startsWith('/9j/')) rawUrl = 'data:image/jpeg;base64,' + rawUrl;
+        else if (rawUrl.startsWith('iVBOR')) rawUrl = 'data:image/png;base64,' + rawUrl;
+        else if (rawUrl.startsWith('UklGR')) rawUrl = 'data:image/webp;base64,' + rawUrl;
+      }
+
+      const driveOrigUrl = driveFileUrl && /^https?:\/\//i.test(driveFileUrl)
+        ? driveFileUrl
+        : (fileId ? `https://drive.google.com/file/d/${encodeURIComponent(fileId)}/view` : '');
+
+      const directOrigUrl = fileId
+        ? `https://lh3.googleusercontent.com/d/${encodeURIComponent(fileId)}=s0`
+        : (/^https?:\/\//i.test(rawUrl) ? rawUrl : '');
+
+      if (fileId) {
+        const full1 = `https://lh3.googleusercontent.com/d/${encodeURIComponent(fileId)}=s0`;
+        const full2 = `https://drive.google.com/uc?export=view&id=${encodeURIComponent(fileId)}`;
+        const full3 = `https://drive.google.com/thumbnail?id=${encodeURIComponent(fileId)}&sz=w4096`;
+        const isDataImg = rawUrl.startsWith('data:image/');
+        const normalizedRaw = rawUrl.replace(/([?&]sz=)w\d+/i, '$1w4096');
+        const primarySrc = isDataImg ? rawUrl : (normalizedRaw && /^https?:\/\//i.test(normalizedRaw) ? normalizedRaw : full1);
+        return {
+          src: primarySrc,
+          fallback1: primarySrc === full1 ? full2 : full1,
+          fallback2: primarySrc === full3 ? full2 : full3,
+          originalUrl: driveOrigUrl,
+          lightboxSrc: isDataImg ? rawUrl : full1,
+          diag: `DriveID:${fileId.slice(0, 10)}…`
+        };
+      }
+
+      return {
+        src: rawUrl,
+        fallback1: driveOrigUrl && driveOrigUrl !== rawUrl ? driveOrigUrl : '',
+        fallback2: '',
+        originalUrl: driveOrigUrl || (/^https?:\/\//i.test(rawUrl) ? rawUrl : ''),
+        lightboxSrc: rawUrl || directOrigUrl,
+        diag
+      };
+    }
+
+    function isValidRenderablePhoto(photo) {
+      const info = resolvePhotoInfo(photo);
+      if (info.originalUrl) return true;
+      if (info.src && /^https?:\/\//i.test(info.src)) return true;
+      if (info.src && info.src.startsWith('data:image/') && info.src.length > 200) return true;
+      return false;
+    }
+
+    function handlePhotoImgError(img) {
+      if (!img || img.dataset.fallbackRendered === '1') return;
+      const step = Number(img.dataset.errStep || '0');
+      const fb1 = img.dataset.fb1 || '';
+      const fb2 = img.dataset.fb2 || '';
+      if (step === 0 && fb1) { img.dataset.errStep = '1'; img.src = fb1; return; }
+      if (step <= 1 && fb2) { img.dataset.errStep = '2'; img.src = fb2; return; }
+      img.dataset.fallbackRendered = '1';
+      img.onerror = null;
+
+      if (img.id === 'lightboxImg') {
+        img.src = 'data:image/svg+xml;charset=UTF-8,' + encodeURIComponent(
+          '<svg xmlns="http://www.w3.org/2000/svg" width="480" height="300"><rect width="100%" height="100%" fill="#1e293b"/><text x="50%" y="50%" dominant-baseline="middle" text-anchor="middle" fill="#cbd5e1" font-family="sans-serif" font-size="18">無法直接預覽，請點右上角「開啟原圖」</text></svg>'
+        );
+        return;
+      }
+
+      const origUrl = img.dataset.originalUrl || '';
+      const diag = img.dataset.diag || '';
+      const box = document.createElement('div');
+      box.className = 'w-full h-24 sm:h-28 rounded-xl border border-dashed border-slate-300 bg-slate-50 flex flex-col items-center justify-center p-2 text-center gap-1';
+      const title = document.createElement('div');
+      title.className = 'text-xs font-semibold text-slate-600';
+      title.textContent = '📷 照片無法直接預覽';
+      box.appendChild(title);
+
+      if (origUrl) {
+        const link = document.createElement('a');
+        link.href = origUrl; link.target = '_blank'; link.rel = 'noopener';
+        link.className = 'px-2.5 py-1 rounded-lg bg-indigo-50 text-indigo-700 hover:bg-indigo-100 text-[11px] font-semibold border border-indigo-200';
+        link.textContent = '🔗 開啟雲端原圖';
+        box.appendChild(link);
+      } else {
+        const hint = document.createElement('div');
+        hint.className = 'text-[10px] text-slate-400 leading-tight';
+        hint.textContent = '照片資料在雲端同步時被截斷或不完整，請重新上傳';
+        box.appendChild(hint);
+        if (diag) {
+          const diagEl = document.createElement('div');
+          diagEl.className = 'text-[9px] text-slate-400/80 font-mono truncate max-w-full';
+          diagEl.textContent = `格式：${diag}`;
+          box.appendChild(diagEl);
+        }
+      }
+      if (img.parentNode) img.parentNode.replaceChild(box, img);
+    }
+
+    function copyTextToClipboard(text) {
       try {
-        localStorage.setItem(STORAGE_KEY, JSON.stringify({
-          role: state.role,
-          ownerPasswordHash: state.ownerPasswordHash,
-          currentUser: state.currentUser,
-          gasUrl: state.gasUrl,
-          gasToken: state.gasToken,
-          driveFolderId: state.driveFolderId,
-          sites: state.sites,
-          memos: state.memos,
-          personalMemos: state.personalMemos
-        }));
+        const ta = document.createElement('textarea');
+        ta.value = String(text || '');
+        ta.setAttribute('readonly', '');
+        ta.style.position = 'fixed'; ta.style.top = '-9999px';
+        document.body.appendChild(ta); ta.select();
+        document.execCommand('copy');
+        document.body.removeChild(ta);
       } catch (e) {}
+    }
+
+    function toast(msg, type = 'info') {
+      const box = document.getElementById('toastBox');
+      if (!box) return;
+      const colors = { success: 'bg-emerald-600 text-white', error: 'bg-rose-600 text-white', info: 'bg-slate-800 text-white' };
+      const el = document.createElement('div');
+      el.className = `px-4 py-2.5 rounded-xl text-xs sm:text-sm font-semibold shadow-lg transition-all ${colors[type] || colors.info}`;
+      el.textContent = msg;
+      box.appendChild(el);
+      setTimeout(() => { el.style.opacity = '0'; setTimeout(() => el.remove(), 250); }, 2800);
+    }
+
+    function drawRoundedRectPath(ctx, x, y, w, h, r) {
+      const radius = Math.min(r, w / 2, h / 2);
+      ctx.beginPath();
+      ctx.moveTo(x + radius, y);
+      ctx.arcTo(x + w, y, x + w, y + h, radius);
+      ctx.arcTo(x + w, y + h, x, y + h, radius);
+      ctx.arcTo(x, y + h, x, y, radius);
+      ctx.arcTo(x, y, x + w, y, radius);
+      ctx.closePath();
+    }
+
+    function buildConcreteMixerIconDataUrl() {
+      const canvas = document.createElement('canvas');
+      canvas.width = 180; canvas.height = 180;
+      const ctx = canvas.getContext('2d');
+      const bg = ctx.createLinearGradient(0, 0, 180, 180);
+      bg.addColorStop(0, '#fde047'); bg.addColorStop(1, '#f59e0b');
+      drawRoundedRectPath(ctx, 0, 0, 180, 180, 38);
+      ctx.fillStyle = bg; ctx.fill();
+      drawRoundedRectPath(ctx, 20, 24, 96, 86, 14);
+      ctx.fillStyle = '#ffffff'; ctx.fill();
+      drawRoundedRectPath(ctx, 20, 24, 96, 26, 14);
+      ctx.fillStyle = '#ef4444'; ctx.fill(); ctx.fillRect(20, 38, 96, 12);
+      ctx.fillStyle = '#0f172a'; ctx.font = 'bold 34px Inter, Arial, sans-serif';
+      ctx.textAlign = 'center'; ctx.textBaseline = 'middle'; ctx.fillText('17', 68, 82);
+      drawRoundedRectPath(ctx, 110, 102, 46, 34, 9); ctx.fillStyle = '#f97316'; ctx.fill();
+      drawRoundedRectPath(ctx, 44, 130, 114, 11, 5); ctx.fillStyle = '#1e293b'; ctx.fill();
+      return canvas.toDataURL('image/png');
+    }
+
+    function applyAppIcons() {
+      try {
+        const pngUrl = buildConcreteMixerIconDataUrl();
+        const headerIcon = document.getElementById('headerAppIcon');
+        const favicon = document.getElementById('faviconLink');
+        const appleIcon = document.getElementById('appleTouchIcon');
+        if (headerIcon) headerIcon.src = pngUrl;
+        if (favicon) favicon.href = pngUrl;
+        if (appleIcon) {
+          appleIcon.href = pngUrl;
+          const probe = new Image();
+          probe.onload = () => { if (probe.naturalWidth >= 120) appleIcon.href = 'apple-touch-icon.png?v=6'; };
+          probe.src = 'apple-touch-icon.png?v=6';
+        }
+      } catch (e) {}
+    }
+
+    function loadDemoData() {
+      const todayStr = formatDateYMD(new Date());
+      const yest = new Date(); yest.setDate(yest.getDate() - 1);
+      state.sites = [
+        { id: 'site_1', name: '內湖新建工程', color: '#0d9488', members: ['chiuhan@tungwei.com.tw', 'weimin@tungwei.com.tw'] },
+        { id: 'site_2', name: '東煒玉川', color: '#4f46e5', members: ['weimin@tungwei.com.tw'] },
+        { id: 'site_3', name: '新莊大化成', color: '#ca8a04', members: ['hcj@tungwei.com.tw'] }
+      ];
+      state.memos = [
+        { id: 'memo_demo_1', date: formatDateYMD(yest), time: '14:30', siteName: '東煒玉川', title: '今日下午出土', content: '今日下午出土 5 台，累計 24 台。', status: '進行中', updatedBy: '林葦旻', updatedByEmail: 'weimin@tungwei.com.tw', updatedAt: Date.now(), photos: [] },
+        { id: 'memo_demo_2', date: todayStr, time: '09:00', siteName: '內湖新建工程', title: 'B2 樓板鋼筋查驗', content: '完成鋼筋綁紮查驗。', status: '待辦', updatedBy: '主帳號（管理者）', updatedByEmail: 'owner@gmail.com', updatedAt: Date.now(), photos: [] }
+      ];
+      saveAllLocal();
     }
 
     function loadAllLocal() {
       try {
-        const raw = localStorage.getItem(STORAGE_KEY);
-        if (!raw) return;
-        const data = JSON.parse(raw);
-        Object.assign(state, {
-          role: data.role || 'owner',
-          ownerPasswordHash: data.ownerPasswordHash || state.ownerPasswordHash,
-          currentUser: data.currentUser || state.currentUser,
-          gasUrl: data.gasUrl || '',
-          gasToken: data.gasToken || '23474275',
-          driveFolderId: data.driveFolderId || '',
-          sites: Array.isArray(data.sites) && data.sites.length ? data.sites : state.sites,
-          memos: Array.isArray(data.memos) ? data.memos : [],
-          personalMemos: data.personalMemos && typeof data.personalMemos === 'object' ? data.personalMemos : {}
-        });
+        const rawOwner = localStorage.getItem(KEY_OWNER_PROFILE);
+        if (rawOwner) { const parsed = JSON.parse(rawOwner); if (parsed?.email) state.ownerProfile = parsed; }
+        const legacyPin = localStorage.getItem('shared_calendar_admin_pin_v5');
+        const savedOwnerHash = localStorage.getItem(KEY_OWNER_HASH) || '';
+        state.ownerHash = savedOwnerHash.startsWith('h_') ? savedOwnerHash : (legacyPin ? simpleHash(legacyPin) : simpleHash('1234'));
+        const rawMemberHashes = localStorage.getItem(KEY_MEMBER_HASHES);
+        if (rawMemberHashes) { const parsed = JSON.parse(rawMemberHashes); if (parsed && typeof parsed === 'object') state.memberHashes = parsed; }
+        const rawSites = localStorage.getItem(KEY_SITES);
+        if (rawSites) state.sites = JSON.parse(rawSites) || [];
+        const rawMemos = localStorage.getItem(KEY_MEMOS);
+        if (rawMemos) {
+          state.memos = (JSON.parse(rawMemos) || []).filter(m => m && m.id !== SYS_AUTH_NOTE_ID).map(m => ({
+            ...m, date: normalizeDateStr(m.date), time: normalizeTimeStr(m.time),
+            updatedAt: Number(m.updatedAt || 0),
+            photos: Array.isArray(m.photos) ? m.photos.filter(isValidRenderablePhoto) : []
+          }));
+        }
+        const rawPersonal = localStorage.getItem(KEY_PERSONAL);
+        if (rawPersonal) state.personalMemos = JSON.parse(rawPersonal) || {};
+        let restoredUser = null;
+        const rawUser = localStorage.getItem(KEY_USER);
+        if (rawUser) { const parsedUser = JSON.parse(rawUser); if (parsedUser && parsedUser.role) restoredUser = parsedUser; }
+        const backupUser = readUserBackup();
+        if (backupUser && backupUser.role === 'member' && backupUser.email) {
+          if (!restoredUser || !restoredUser.email || (restoredUser.role === 'owner' && localStorage.getItem(KEY_OWNER_VERIFIED) !== '1')) {
+            restoredUser = backupUser;
+          }
+        }
+        if (restoredUser) state.currentUser = restoredUser;
+      } catch (e) {}
+      if (!state.sites.length && !state.gasUrl) loadDemoData();
+      if (isProductionHost() && state.currentUser?.role === 'owner' && localStorage.getItem(KEY_OWNER_VERIFIED) !== '1') {
+        const backupUser = readUserBackup();
+        state.currentUser = (backupUser && backupUser.role === 'member' && backupUser.email) ? backupUser : { name: '共用成員', email: '', role: 'member' };
+      }
+      if (!state.currentUser || !state.currentUser.role) state.currentUser = { name: '共用成員', email: '', role: 'member' };
+    }
+
+    function saveAllLocal() {
+      try {
+        localStorage.setItem(KEY_OWNER_PROFILE, JSON.stringify(state.ownerProfile || {}));
+        if (state.ownerHash) localStorage.setItem(KEY_OWNER_HASH, state.ownerHash);
+        localStorage.setItem(KEY_MEMBER_HASHES, JSON.stringify(state.memberHashes || {}));
+        localStorage.setItem(KEY_SITES, JSON.stringify(state.sites || []));
+        localStorage.setItem(KEY_MEMOS, JSON.stringify(state.memos || []));
+        localStorage.setItem(KEY_PERSONAL, JSON.stringify(state.personalMemos || {}));
+        localStorage.setItem(KEY_USER, JSON.stringify(state.currentUser || {}));
+        if (state.currentUser?.role === 'member' && state.currentUser?.email) writeUserBackup(state.currentUser);
+        else if (state.currentUser?.role === 'owner' && localStorage.getItem(KEY_OWNER_VERIFIED) === '1') writeUserBackup(state.currentUser);
       } catch (e) {}
     }
 
     function getVisibleSites() {
       if (isOwner()) return state.sites;
-      const email = String(state.currentUser?.email || '').trim().toLowerCase();
-      if (!email) return [];
-      return state.sites.filter(s => Array.isArray(s.members) && s.members.map(m => m.toLowerCase()).includes(email));
+      const myEmail = String(state.currentUser?.email || '').trim().toLowerCase();
+      if (!myEmail) return [];
+      return state.sites.filter(s => Array.isArray(s.members) && s.members.some(m => String(m).trim().toLowerCase() === myEmail));
     }
 
     function getVisibleMemos() {
-      const visibleNames = new Set(getVisibleSites().map(s => s.name));
+      const visibleSiteNames = new Set(getVisibleSites().map(s => s.name));
       return state.memos.filter(m => {
-        if (!isOwner() && !visibleNames.has(m.siteName)) return false;
+        if (!m || m.id === SYS_AUTH_NOTE_ID) return false;
+        if (!isOwner() && !visibleSiteNames.has(m.siteName)) return false;
         if (state.selectedSiteFilter !== 'ALL' && m.siteName !== state.selectedSiteFilter) return false;
         return true;
       });
     }
 
-    function getSiteColor(name) {
-      return state.sites.find(s => s.name === name)?.color || '#4f46e5';
+    function getSiteColor(siteName) {
+      return state.sites.find(s => s.name === siteName)?.color || '#4f46e5';
     }
 
-    function extractDriveId(input) {
-      const s = String(input || '').trim();
-      if (!s) return '';
-      const m1 = s.match(/\/d\/([a-zA-Z0-9_-]{10,})/);
-      if (m1) return m1[1];
-      const m2 = s.match(/[?&]id=([a-zA-Z0-9_-]{10,})/);
-      if (m2) return m2[1];
-      if (/^[a-zA-Z0-9_-]{20,}$/.test(s)) return s;
-      return '';
+    function generateGasCode(token) {
+      const t = String(token || '').replace(/'/g, "\\'");
+      return `const ACCESS_TOKEN = '${t}';
+const SHEET_NAME = '記事資料庫';
+const AUTH_PROP = 'AUTH_CONFIG_V1';
+const DEFAULT_FOLDER_NAME = '工作月曆_共用照片與報表';
+
+function getOrCreatePhotoFolder(folderId) {
+  if (folderId) {
+    try {
+      const cleanId = String(folderId).replace(/.*folders\\/([a-zA-Z0-9_-]+).*/, '$1').trim();
+      return DriveApp.getFolderById(cleanId);
+    } catch (err) {}
+  }
+  const it = DriveApp.getFoldersByName(DEFAULT_FOLDER_NAME);
+  if (it.hasNext()) return it.next();
+  return DriveApp.createFolder(DEFAULT_FOLDER_NAME);
+}
+
+function uploadPhotoToDrive(photo, folderId) {
+  if (!photo || typeof photo !== 'string') return photo;
+  if (!photo.startsWith('data:image/')) return photo;
+  const match = photo.match(/^data:(image\\/[a-zA-Z0-9.+-]+);base64,(.+)$/);
+  if (!match) return photo;
+  const mimeType = match[1];
+  const ext = mimeType.indexOf('png') >= 0 ? 'png' : 'jpg';
+  const bytes = Utilities.base64Decode(match[2]);
+  const blob = Utilities.newBlob(bytes, mimeType, 'work_photo_' + Date.now() + '_' + Math.random().toString(36).slice(2, 6) + '.' + ext);
+  const folder = getOrCreatePhotoFolder(folderId);
+  const file = folder.createFile(blob);
+  try { file.setSharing(DriveApp.Access.ANYONE_WITH_LINK, DriveApp.Permission.VIEW); } catch (err) {}
+  const fileId = file.getId();
+  return {
+    fileId: fileId,
+    driveFileUrl: 'https://drive.google.com/file/d/' + fileId + '/view',
+    thumbnailUrl: 'https://drive.google.com/uc?export=view&id=' + fileId
+  };
+}
+
+function doPost(e) {
+  try {
+    const d = JSON.parse(e.postData.contents || '{}');
+    if (ACCESS_TOKEN && String(d.token || '') !== ACCESS_TOKEN) {
+      return out({ status: 'error', message: '密碼錯誤' });
+    }
+    const ss = SpreadsheetApp.getActiveSpreadsheet();
+    let sh = ss.getSheetByName(SHEET_NAME);
+    if (!sh) sh = ss.insertSheet(SHEET_NAME);
+    if (sh.getLastRow() === 0) {
+      sh.appendRow(['ID', '日期', '時間', '工地案名', '標題', '內容', '狀態', '編輯者', '信箱', '照片JSON', '更新時間']);
+    }
+    const act = d.action || 'syncAll';
+    const props = PropertiesService.getScriptProperties();
+
+    if (act === 'syncAll') {
+      const lastCol = Math.max(sh.getLastColumn(), 10);
+      const rows = sh.getLastRow() < 2 ? [] : sh.getRange(2, 1, sh.getLastRow() - 1, Math.min(lastCol, 11)).getValues()
+        .filter(r => r[0])
+        .map(r => {
+          let ps = [];
+          try {
+            ps = JSON.parse(String(r[9] || '[]'));
+            if (!Array.isArray(ps)) ps = [];
+          } catch (err) { ps = []; }
+          return {
+            id: String(r[0]), date: String(r[1]), time: String(r[2] || ''),
+            siteName: String(r[3] || ''), title: String(r[4] || ''), content: String(r[5] || ''),
+            status: String(r[6] || '待辦'), updatedBy: String(r[7] || ''),
+            updatedByEmail: String(r[8] || ''), updatedAt: Number(r[10] || 0), photos: ps
+          };
+        });
+      let sites = []; let auth = {};
+      try { sites = JSON.parse(props.getProperty('SITES') || '[]'); } catch (err) {}
+      try { auth = JSON.parse(props.getProperty(AUTH_PROP) || '{}'); } catch (err) {}
+      return out({ status: 'ok', notes: rows, sites: sites, auth: auth });
     }
 
-    function isValidRenderablePhoto(photo) {
-      if (!photo) return false;
-      if (typeof photo === 'string') return photo.startsWith('data:image/') || photo.startsWith('http');
-      return Boolean(photo.dataUrl || photo.driveFileUrl || photo.thumbnailUrl || photo.fileId);
-    }
+    if (act === 'saveSites') { props.setProperty('SITES', JSON.stringify(d.sites || [])); return out({ status: 'ok' }); }
+    if (act === 'saveAuth') { props.setProperty(AUTH_PROP, JSON.stringify(d.auth || {})); return out({ status: 'ok' }); }
 
-    function resolvePhotoInfo(photo) {
-      if (typeof photo === 'string') {
-        return { src: photo, lightboxSrc: photo, originalUrl: photo.startsWith('http') ? photo : '', fallback1: '', fallback2: '', diag: 'str' };
+    if (act === 'saveNote') {
+      const n = d.note || {};
+      const folderId = d.folderId || props.getProperty('DRIVE_FOLDER_ID') || '';
+      const rawPhotos = Array.isArray(n.photos) ? n.photos : [];
+      const uploadedPhotos = rawPhotos.map(p => {
+        try { return uploadPhotoToDrive(p, folderId); } catch (err) { return p; }
+      });
+      let photosJson = JSON.stringify(uploadedPhotos);
+      if (photosJson.length > 48000) {
+        const arr = uploadedPhotos.slice();
+        while (arr.length > 0 && JSON.stringify(arr).length > 48000) arr.pop();
+        photosJson = JSON.stringify(arr);
       }
-      const fileId = photo.fileId || extractDriveId(photo.driveFileUrl || photo.thumbnailUrl || '');
-      const origUrl = photo.driveFileUrl || (fileId ? `https://drive.google.com/file/d/${fileId}/view` : '');
-      const fullView = fileId ? `https://lh3.googleusercontent.com/d/${fileId}=s0` : '';
-      const ucView = fileId ? `https://drive.google.com/uc?export=view&id=${fileId}` : '';
-      const src = photo.dataUrl || fullView || photo.thumbnailUrl || ucView || origUrl;
-      const lightboxSrc = photo.dataUrl || fullView || ucView || origUrl;
-      return { src, lightboxSrc, originalUrl: origUrl, fallback1: ucView, fallback2: origUrl, diag: fileId || 'local' };
-    }
-
-    window.handlePhotoImgError = function (img) {
-      const step = Number(img.dataset.errStep || '0');
-      const fb1 = img.getAttribute('data-fb1') || '';
-      const fb2 = img.getAttribute('data-fb2') || '';
-      if (step === 0 && fb1 && img.src !== fb1) { img.dataset.errStep = '1'; img.src = fb1; return; }
-      if (step === 1 && fb2 && img.src !== fb2) { img.dataset.errStep = '2'; img.src = fb2; return; }
-      img.alt = '照片暫無法載入';
-    };
-
-    function openLightbox(src, originalUrl = '') {
-      const modal = document.getElementById('modalLightbox');
-      const img = document.getElementById('lightboxImg');
-      const btn = document.getElementById('btnLightboxOpenOriginal');
-      if (!modal || !img) return;
-      img.src = src;
-      if (btn) {
-        if (originalUrl) { btn.href = originalUrl; btn.classList.remove('hidden'); }
-        else { btn.href = '#'; btn.classList.add('hidden'); }
+      const row = [
+        n.id, n.date || '', n.time || '', n.siteName || '', n.title || '',
+        n.content || '', n.status || '待辦', n.updatedBy || '', n.updatedByEmail || '',
+        photosJson, Number(n.updatedAt || Date.now())
+      ];
+      let updated = false;
+      if (sh.getLastRow() >= 2) {
+        const ids = sh.getRange(2, 1, sh.getLastRow() - 1, 1).getValues();
+        for (let i = 0; i < ids.length; i++) {
+          if (String(ids[i][0]) === String(n.id)) {
+            sh.getRange(i + 2, 1, 1, 11).setValues([row]);
+            updated = true; break;
+          }
+        }
       }
-      modal.classList.remove('hidden');
+      if (!updated) sh.appendRow(row);
+      return out({ status: 'ok', photos: uploadedPhotos });
     }
 
-    function getPersonalKey() {
-      const email = String(state.currentUser?.email || '').trim().toLowerCase();
-      return email || (isOwner() ? 'owner_default' : 'guest_default');
+    if (act === 'deleteNote') {
+      if (sh.getLastRow() >= 2) {
+        const ids = sh.getRange(2, 1, sh.getLastRow() - 1, 1).getValues();
+        for (let i = ids.length - 1; i >= 0; i--) {
+          if (String(ids[i][0]) === String(d.id)) sh.deleteRow(i + 2);
+        }
+      }
+      return out({ status: 'ok' });
+    }
+    return out({ status: 'ok' });
+  } catch (err) {
+    return out({ status: 'error', message: err.toString() });
+  }
+}
+
+function out(obj) {
+  return ContentService.createTextOutput(JSON.stringify(obj)).setMimeType(ContentService.MimeType.JSON);
+}`;
     }
 
-    function setAccountRoleTab(role) {
-      state.accountTabMode = role === 'member' ? 'member' : 'owner';
-      const isOwnerTab = state.accountTabMode === 'owner';
-      document.getElementById('roleTabOwner').className = isOwnerTab
-        ? 'py-2 rounded-lg text-xs sm:text-sm font-semibold bg-white text-indigo-700 shadow-sm'
-        : 'py-2 rounded-lg text-xs sm:text-sm font-semibold text-slate-600';
-      document.getElementById('roleTabMember').className = !isOwnerTab
-        ? 'py-2 rounded-lg text-xs sm:text-sm font-semibold bg-white text-indigo-700 shadow-sm'
-        : 'py-2 rounded-lg text-xs sm:text-sm font-semibold text-slate-600';
-      document.getElementById('ownerPasswordBlock').classList.toggle('hidden', !isOwnerTab);
-      document.getElementById('ownerVerifyPasswordWrap').classList.toggle('hidden', isOwner());
-      document.getElementById('ownerChangePasswordWrap').classList.toggle('hidden', !isOwner());
-      document.getElementById('memberPasswordBlock').classList.toggle('hidden', isOwnerTab);
+    async function callGas(payload) {
+      if (!state.gasUrl) return null;
+      const res = await fetch(state.gasUrl, {
+        method: 'POST',
+        headers: { 'Content-Type': 'text/plain;charset=utf-8' },
+        body: JSON.stringify({ ...payload, token: state.gasToken, folderId: state.driveFolderId })
+      });
+      return await res.json();
+    }
+
+    async function pushAuthToCloud() {
+      if (!state.gasUrl) return;
+      const authPayload = {
+        ownerHash: state.ownerHash,
+        ownerEmail: String(state.ownerProfile?.email || '').trim().toLowerCase(),
+        memberHashes: state.memberHashes
+      };
+      try { await callGas({ action: 'saveAuth', auth: authPayload }); } catch (e) {}
+    }
+
+    function updateSyncStatusUI(mode, label) {
+      const dot = document.getElementById('syncDot');
+      const text = document.getElementById('syncText');
+      if (!dot || !text) return;
+      const map = { ok: 'bg-emerald-500', loading: 'bg-amber-500 animate-pulse', error: 'bg-rose-500', idle: 'bg-sky-500' };
+      dot.className = `w-2 h-2 rounded-full ${map[mode] || map.idle}`;
+      text.textContent = label;
+    }
+
+    async function syncCloud(showMsg = false) {
+      if (!state.gasUrl) {
+        updateSyncStatusUI('idle', '預覽模式（尚未連線主帳號雲端）');
+        if (showMsg) toast('尚未設定雲端 Apps Script 網址', 'info');
+        return false;
+      }
+      updateSyncStatusUI('loading', '雲端同步中...');
+      try {
+        const res = await callGas({ action: 'syncAll' });
+        if (res && res.status === 'ok') {
+          if (Array.isArray(res.sites) && res.sites.length) state.sites = res.sites;
+          if (Array.isArray(res.notes)) {
+            const localPhotoMap = new Map(
+              (state.memos || []).map(m => [
+                String(m.id),
+                {
+                  photos: Array.isArray(m.photos) ? m.photos.filter(isValidRenderablePhoto) : [],
+                  updatedAt: Number(m.updatedAt || 0),
+                  pendingSync: Boolean(m._pendingSync)
+                }
+              ])
+            );
+            state.memos = res.notes
+              .filter(n => n && n.id !== SYS_AUTH_NOTE_ID)
+              .map(n => {
+                const cloudPhotos = Array.isArray(n.photos) ? n.photos : [];
+                const validCloudPhotos = cloudPhotos.filter(isValidRenderablePhoto);
+                const localInfo = localPhotoMap.get(String(n.id));
+                const localPhotos = localInfo ? localInfo.photos : [];
+                const mergedPhotos = validCloudPhotos.length
+                  ? validCloudPhotos
+                  : (localInfo?.pendingSync ? localPhotos : []);
+                return {
+                  ...n,
+                  date: normalizeDateStr(n.date),
+                  time: normalizeTimeStr(n.time),
+                  updatedAt: Number(n.updatedAt || Date.now()),
+                  _pendingSync: false,
+                  photos: mergedPhotos
+                };
+              });
+          }
+          if (res.auth && typeof res.auth === 'object') {
+            if (typeof res.auth.ownerHash === 'string' && res.auth.ownerHash.startsWith('h_')) state.ownerHash = res.auth.ownerHash;
+            if (res.auth.memberHashes && typeof res.auth.memberHashes === 'object') {
+              state.memberHashes = { ...state.memberHashes, ...res.auth.memberHashes };
+            }
+          }
+          saveAllLocal();
+          renderAll();
+          const nowHM = `${String(new Date().getHours()).padStart(2, '0')}:${String(new Date().getMinutes()).padStart(2, '0')}`;
+          updateSyncStatusUI('ok', `已同步主要者雲端 (${nowHM})`);
+          if (showMsg) toast('已完成雲端資料與密碼同步', 'success');
+          return true;
+        }
+        updateSyncStatusUI('error', `雲端同步失敗：${res?.message || '請確認密碼'}`);
+        if (showMsg) toast(`同步失敗：${res?.message || '請檢查設定'}`, 'error');
+        return false;
+      } catch (err) {
+        updateSyncStatusUI('error', '雲端連線逾時或網址異常');
+        if (showMsg) toast('無法連線至雲端 Apps Script', 'error');
+        return false;
+      }
+    }
+
+    function applyPairConfigFromString(rawStr) {
+      const raw = String(rawStr || '').trim();
+      if (!raw) return false;
+      const idx = raw.indexOf('#sync_config=');
+      const encoded = idx >= 0 ? raw.slice(idx + '#sync_config='.length).trim() : raw;
+      try {
+        const cfg = JSON.parse(decodeURIComponent(escape(atob(encoded))));
+        if (!cfg?.u) return false;
+        state.gasUrl = String(cfg.u).trim();
+        state.gasToken = String(cfg.t || '').trim();
+        state.driveFolderId = String(cfg.f || '').trim();
+        localStorage.setItem(KEY_GAS_URL, state.gasUrl);
+        localStorage.setItem(KEY_GAS_TOKEN, state.gasToken);
+        localStorage.setItem(KEY_FOLDER_ID, state.driveFolderId);
+        return true;
+      } catch (e) { return false; }
+    }
+
+    function renderAll() {
+      renderHeaderAndPermissions();
+      renderDateSelectors();
+      renderSiteFilterBar();
+      renderCalendarGrid();
+      renderSelectedDayPanel();
+      renderPersonalMemos();
+      renderSearchView();
     }
 
     function renderHeaderAndPermissions() {
@@ -530,120 +1145,198 @@
       document.querySelectorAll('.owner-only').forEach(el => el.classList.toggle('hidden', !ownerMode));
       const avatar = document.getElementById('accountBadgeAvatar');
       const label = document.getElementById('accountBadgeLabel');
-      if (avatar) avatar.textContent = ownerMode ? '主' : (state.currentUser?.name || '成').slice(0, 1);
-      if (label) label.textContent = ownerMode ? `主帳號（${state.currentUser?.name || '管理者'}）` : (state.currentUser?.name || '共用成員');
-
-      const dot = document.getElementById('syncDot');
-      const txt = document.getElementById('syncStatusText');
-      if (dot && txt) {
-        if (state.gasUrl) {
-          dot.className = 'w-2 h-2 rounded-full bg-emerald-500';
-          txt.textContent = '已連線主帳號雲端';
-        } else {
-          dot.className = 'w-2 h-2 rounded-full bg-slate-400';
-          txt.textContent = '尚未連線主帳號雲端';
-        }
-      }
+      const name = state.currentUser?.name || (ownerMode ? '主帳號（管理者）' : '共用成員');
+      if (avatar) avatar.textContent = ownerMode ? '主' : name.slice(0, 1);
+      if (label) label.textContent = name;
+      if (!state.gasUrl) updateSyncStatusUI('idle', '預覽模式（尚未連線主帳號雲端）');
     }
 
     function renderDateSelectors() {
       const yearSel = document.getElementById('selectYear');
       const monthSel = document.getElementById('selectMonth');
       if (!yearSel || !monthSel) return;
-      const years = [];
-      for (let y = state.viewYear - 2; y <= state.viewYear + 2; y++) years.push(y);
-      yearSel.innerHTML = years.map(y => `<option value="${y}" ${y === state.viewYear ? 'selected' : ''}>${y}年</option>`).join('');
-      monthSel.innerHTML = Array.from({ length: 12 }, (_, i) => `<option value="${i}" ${i === state.viewMonth ? 'selected' : ''}>${i + 1}月</option>`).join('');
+      if (!yearSel.options.length) {
+        const baseY = nowDate.getFullYear();
+        for (let y = baseY - 3; y <= baseY + 5; y++) {
+          const opt = document.createElement('option'); opt.value = String(y); opt.textContent = `${y} 年`; yearSel.appendChild(opt);
+        }
+      }
+      if (!monthSel.options.length) {
+        for (let m = 0; m < 12; m++) {
+          const opt = document.createElement('option'); opt.value = String(m); opt.textContent = `${m + 1} 月`; monthSel.appendChild(opt);
+        }
+      }
+      yearSel.value = String(state.viewYear);
+      monthSel.value = String(state.viewMonth);
     }
 
     function renderSiteFilterBar() {
       const bar = document.getElementById('siteFilterBar');
       const quickSel = document.getElementById('quickSiteSelect');
-      if (!bar || !quickSel) return;
+      const searchSel = document.getElementById('searchSite');
+      if (!bar) return;
       const visibleSites = getVisibleSites();
-      if (state.selectedSiteFilter !== 'ALL' && !visibleSites.some(s => s.name === state.selectedSiteFilter)) {
-        state.selectedSiteFilter = 'ALL';
-      }
-      const chips = [
-        `<button type="button" data-site-filter="ALL" class="px-3 py-1 rounded-full text-xs font-semibold border ${state.selectedSiteFilter === 'ALL' ? 'bg-slate-900 text-white border-slate-900' : 'bg-white text-slate-600 border-slate-200'}">全部工地</button>`
-      ];
+      if (state.selectedSiteFilter !== 'ALL' && !visibleSites.some(s => s.name === state.selectedSiteFilter)) state.selectedSiteFilter = 'ALL';
+      const visibleNames = new Set(visibleSites.map(s => s.name));
+      const allCount = state.memos.filter(m => isOwner() || visibleNames.has(m.siteName)).length;
+      let html = `<button type="button" data-site-filter="ALL" class="px-3 py-1 rounded-full text-xs font-semibold border transition ${
+        state.selectedSiteFilter === 'ALL' ? 'bg-slate-900 text-white border-slate-900' : 'bg-white text-slate-600 border-slate-200 hover:bg-slate-50'
+      }">${isOwner() ? '全部工地' : '我的工地'} (${allCount})</button>`;
       visibleSites.forEach(s => {
+        const cnt = state.memos.filter(m => m.siteName === s.name).length;
         const active = state.selectedSiteFilter === s.name;
-        chips.push(`<button type="button" data-site-filter="${escapeHtml(s.name)}" class="px-3 py-1 rounded-full text-xs font-semibold border flex items-center gap-1.5 ${active ? 'text-white border-transparent' : 'bg-white text-slate-700 border-slate-200'}" style="${active ? `background:${escapeHtml(s.color)}` : ''}"><span class="w-2 h-2 rounded-full" style="background:${escapeHtml(s.color)}"></span>${escapeHtml(s.name)}</button>`);
+        html += `<button type="button" data-site-filter="${escapeHtml(s.name)}" class="px-3 py-1 rounded-full text-xs font-semibold border flex items-center gap-1.5 transition ${
+          active ? 'bg-indigo-50 text-indigo-800 border-indigo-400' : 'bg-white text-slate-700 border-slate-200 hover:bg-slate-50'
+        }"><span class="w-2 h-2 rounded-full" style="background:${escapeHtml(s.color || '#4f46e5')}"></span>${escapeHtml(s.name)} (${cnt})</button>`;
       });
-      bar.innerHTML = chips.join('');
+      if (!visibleSites.length && !isOwner()) {
+        html += `<span class="text-xs text-amber-700 bg-amber-50 px-2.5 py-1 rounded-full border border-amber-200">尚未登入指派信箱或尚未被指派工地</span>`;
+      }
+      bar.innerHTML = html;
       bar.querySelectorAll('[data-site-filter]').forEach(btn => {
-        btn.onclick = () => {
-          state.selectedSiteFilter = btn.getAttribute('data-site-filter');
-          renderAll();
-        };
+        btn.onclick = () => { state.selectedSiteFilter = btn.getAttribute('data-site-filter'); renderSiteFilterBar(); renderCalendarGrid(); renderSelectedDayPanel(); };
       });
-      quickSel.innerHTML = visibleSites.length
-        ? visibleSites.map(s => `<option value="${escapeHtml(s.name)}">${escapeHtml(s.name)}</option>`).join('')
-        : '<option value="">無可指派工地</option>';
+      const siteOpts = visibleSites.map(s => `<option value="${escapeHtml(s.name)}">${escapeHtml(s.name)}</option>`).join('');
+      if (quickSel) { quickSel.innerHTML = siteOpts || '<option value="">無可用工地</option>'; if (state.selectedSiteFilter !== 'ALL') quickSel.value = state.selectedSiteFilter; }
+      if (searchSel) { const prevVal = searchSel.value || 'ALL'; searchSel.innerHTML = `<option value="ALL">全部工地</option>${siteOpts}`; searchSel.value = prevVal; }
     }
 
     function renderCalendarGrid() {
       const grid = document.getElementById('calendarGrid');
-      const badge = document.getElementById('monthCountBadge');
+      const countBadge = document.getElementById('monthCountBadge');
       if (!grid) return;
-      const firstDay = new Date(state.viewYear, state.viewMonth, 1);
-      const startWeekday = firstDay.getDay();
-      const daysInMonth = new Date(state.viewYear, state.viewMonth + 1, 0).getDate();
-      const prevMonthDays = new Date(state.viewYear, state.viewMonth, 0).getDate();
+      const y = state.viewYear, m = state.viewMonth;
+      const startDate = new Date(y, m, 1 - new Date(y, m, 1).getDay());
       const todayStr = formatDateYMD(new Date());
-      const monthPrefix = `${state.viewYear}-${String(state.viewMonth + 1).padStart(2, '0')}`;
-
       const visibleMemos = getVisibleMemos();
-      if (badge) badge.textContent = `本月 ${visibleMemos.filter(m => m.date.startsWith(monthPrefix)).length} 筆`;
+      const monthPrefix = `${y}-${String(m + 1).padStart(2, '0')}`;
+      if (countBadge) countBadge.textContent = `本月 ${visibleMemos.filter(item => item.date.startsWith(monthPrefix)).length} 筆`;
+      const memosByDate = {};
+      visibleMemos.forEach(item => { if (!memosByDate[item.date]) memosByDate[item.date] = []; memosByDate[item.date].push(item); });
 
-      const byDate = {};
-      visibleMemos.forEach(m => { (byDate[m.date] ||= []).push(m); });
-
-      const cells = [];
+      let html = '';
       for (let i = 0; i < 42; i++) {
-        let y = state.viewYear, m = state.viewMonth, day = i - startWeekday + 1, inMonth = true;
-        if (day <= 0) { day = prevMonthDays + day; m--; if (m < 0) { m = 11; y--; } inMonth = false; }
-        else if (day > daysInMonth) { day = day - daysInMonth; m++; if (m > 11) { m = 0; y++; } inMonth = false; }
-        const ymd = `${y}-${String(m + 1).padStart(2, '0')}-${String(day).padStart(2, '0')}`;
-        const holiday = TW_HOLIDAYS[ymd.slice(5)] || '';
+        const d = new Date(startDate.getFullYear(), startDate.getMonth(), startDate.getDate() + i);
+        const ymd = formatDateYMD(d);
+        const inCurrentMonth = d.getMonth() === m;
         const isToday = ymd === todayStr;
         const isSelected = ymd === state.selectedDate;
-        const items = byDate[ymd] || [];
-
-        const pills = items.slice(0, 3).map(item =>
-          `<div class="px-1.5 py-0.5 rounded text-[10px] font-semibold text-white truncate" style="background:${escapeHtml(getSiteColor(item.siteName))}">${escapeHtml(item.title)}</div>`
-        ).join('');
-        const more = items.length > 3 ? `<div class="text-[10px] text-slate-500 font-semibold">+${items.length - 3} 筆</div>` : '';
-
-        cells.push(`
-          <button type="button" data-date="${ymd}" class="min-h-[84px] sm:min-h-[104px] p-1.5 sm:p-2 text-left flex flex-col gap-1 transition hover:bg-indigo-50/50 ${!inMonth ? 'bg-slate-50/70 text-slate-400' : 'bg-white'} ${isSelected ? 'ring-2 ring-inset ring-indigo-600 bg-indigo-50/30' : ''}">
-            <div class="flex items-center justify-between gap-1 w-full">
-              <span class="inline-flex items-center justify-center w-6 h-6 rounded-full text-xs font-bold ${isToday ? 'bg-indigo-600 text-white' : ''}">${day}</span>
-              ${holiday ? `<span class="px-1.5 py-0.5 rounded bg-rose-50 text-rose-600 text-[10px] font-semibold truncate">${escapeHtml(holiday)}</span>` : ''}
-            </div>
-            <div class="space-y-0.5 w-full overflow-hidden">${pills}${more}</div>
-          </button>
-        `);
+        const mmdd = `${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`;
+        const holiday = TW_HOLIDAYS[mmdd];
+        const dayMemos = memosByDate[ymd] || [];
+        const dow = d.getDay();
+        const dayNumClass = isToday ? 'w-6 h-6 rounded-full bg-indigo-600 text-white flex items-center justify-center font-bold'
+          : (dow === 0 || holiday ? 'text-rose-600 font-semibold' : (dow === 6 ? 'text-indigo-600 font-semibold' : 'text-slate-700 font-semibold'));
+        const cellBg = isSelected ? 'bg-indigo-50/70 ring-2 ring-inset ring-indigo-500'
+          : (holiday && inCurrentMonth ? 'bg-rose-50/30 hover:bg-slate-50' : (inCurrentMonth ? 'bg-white hover:bg-slate-50' : 'bg-slate-50/60 text-slate-400'));
+        const pills = dayMemos.slice(0, 3).map(item => `<div class="px-1.5 py-0.5 rounded text-[10px] sm:text-[11px] font-medium text-white truncate" style="background:${escapeHtml(getSiteColor(item.siteName))}">${item.photos?.length ? '📷 ' : ''}${escapeHtml(item.title)}</div>`).join('');
+        const moreTag = dayMemos.length > 3 ? `<div class="text-[10px] text-slate-500 font-semibold">+${dayMemos.length - 3} 筆</div>` : '';
+        html += `<button type="button" data-date="${ymd}" class="min-h-[82px] sm:min-h-[108px] p-1.5 sm:p-2 text-left flex flex-col gap-1 transition ${cellBg}">
+          <div class="flex items-center justify-between gap-1 w-full">
+            <span class="text-xs ${dayNumClass} ${inCurrentMonth ? '' : 'opacity-45'}">${d.getDate()}</span>
+            ${holiday ? `<span class="px-1 py-0.5 rounded bg-rose-100 text-rose-700 text-[9px] font-semibold truncate max-w-[60px]">${escapeHtml(holiday)}</span>` : ''}
+          </div>
+          <div class="w-full space-y-1 overflow-hidden">${pills}${moreTag}</div>
+        </button>`;
       }
-      grid.innerHTML = cells.join('');
-      grid.querySelectorAll('[data-date]').forEach(btn => {
-        btn.onclick = () => { state.selectedDate = btn.getAttribute('data-date'); renderCalendarGrid(); renderSelectedDayPanel(); };
+      grid.innerHTML = html;
+      grid.querySelectorAll('[data-date]').forEach(cell => {
+        cell.onclick = () => { state.selectedDate = cell.getAttribute('data-date'); renderCalendarGrid(); renderSelectedDayPanel(); };
       });
     }
 
-    function renderPhotoStripHtml(photos) {
-      const valid = (Array.isArray(photos) ? photos : []).filter(isValidRenderablePhoto);
-      if (!valid.length) return '';
-      return `<div class="mt-2.5 grid grid-cols-2 sm:grid-cols-4 gap-2">${valid.map(photo => {
-        const info = resolvePhotoInfo(photo);
-        return `<img src="${escapeHtml(info.src)}" data-fb1="${escapeHtml(info.fallback1)}" data-fb2="${escapeHtml(info.fallback2)}" data-original-url="${escapeHtml(info.originalUrl)}" data-lightbox-src="${escapeHtml(info.lightboxSrc)}" referrerpolicy="no-referrer" onerror="handlePhotoImgError(this)" class="js-photo-thumb w-full h-24 sm:h-28 object-cover rounded-xl border border-slate-200 bg-slate-100 cursor-pointer hover:opacity-90" />`;
-      }).join('')}</div>`;
+    function statusBadgeClass(status) {
+      if (status === '已完成') return 'bg-emerald-100 text-emerald-700 border-emerald-200';
+      if (status === '進行中') return 'bg-sky-100 text-sky-700 border-sky-200';
+      return 'bg-amber-100 text-amber-800 border-amber-200';
     }
 
-    function attachPhotoThumbEvents(container) {
-      container.querySelectorAll('.js-photo-thumb').forEach(img => {
-        img.onclick = () => openLightbox(img.getAttribute('data-lightbox-src') || img.src, img.getAttribute('data-original-url') || '');
+    function renderMemoCard(item, isPersonal = false) {
+      const siteColor = isPersonal ? '#64748b' : getSiteColor(item.siteName);
+      const validPhotos = (item.photos || []).filter(isValidRenderablePhoto);
+      const photosHtml = validPhotos.length
+        ? `<div class="grid grid-cols-2 sm:grid-cols-4 gap-2 pt-2">${validPhotos.map((photo, idx) => {
+            const info = resolvePhotoInfo(photo);
+            return `<img src="${escapeHtml(info.src)}" data-fb1="${escapeHtml(info.fallback1)}" data-fb2="${escapeHtml(info.fallback2)}" data-original-url="${escapeHtml(info.originalUrl)}" data-diag="${escapeHtml(info.diag)}" data-lightbox-src="${escapeHtml(info.src)}" referrerpolicy="no-referrer" onerror="handlePhotoImgError(this)" alt="現場照片 ${idx + 1}" class="w-full h-24 sm:h-28 object-cover rounded-xl border border-slate-200 cursor-pointer hover:opacity-90 bg-slate-100" />`;
+          }).join('')}</div>`
+        : '';
+      return `<div class="p-4 rounded-2xl border border-slate-200 bg-white hover:border-indigo-200 transition space-y-2">
+        <div class="flex items-start justify-between gap-2">
+          <div class="flex items-center gap-2 flex-wrap">
+            ${!isPersonal ? `<span class="px-2.5 py-0.5 rounded-full text-xs font-semibold text-white" style="background:${escapeHtml(siteColor)}">${escapeHtml(item.siteName || '未分類')}</span>` : '<span class="px-2.5 py-0.5 rounded-full text-xs font-semibold bg-slate-100 text-slate-700">個人</span>'}
+            <button type="button" data-cycle-status="${escapeHtml(item.id)}" data-personal="${isPersonal ? '1' : '0'}" class="px-2.5 py-0.5 rounded-full text-xs font-semibold border cursor-pointer ${statusBadgeClass(item.status)}">${escapeHtml(item.status || '待辦')}</button>
+            ${item.time ? `<span class="text-xs text-slate-400">🕒 ${escapeHtml(item.time)}</span>` : ''}
+          </div>
+          <div class="flex items-center gap-1 shrink-0 no-print">
+            <button type="button" data-edit-memo="${escapeHtml(item.id)}" data-personal="${isPersonal ? '1' : '0'}" class="px-2 py-1 rounded-lg text-xs text-slate-500 hover:bg-slate-100">✎ 編輯</button>
+            <button type="button" data-delete-memo="${escapeHtml(item.id)}" data-personal="${isPersonal ? '1' : '0'}" class="px-2 py-1 rounded-lg text-xs text-rose-600 hover:bg-rose-50">✕</button>
+          </div>
+        </div>
+        <div class="font-bold text-slate-900 text-sm sm:text-base">${escapeHtml(item.title)}</div>
+        ${item.content ? `<div class="text-xs sm:text-sm text-slate-600 whitespace-pre-wrap leading-relaxed">${escapeHtml(item.content)}</div>` : ''}
+        ${photosHtml}
+        ${!isPersonal && (item.updatedBy || item.updatedByEmail) ? `<div class="pt-1 border-t border-slate-100 text-[11px] text-slate-400">編輯者：${escapeHtml(item.updatedBy || '')}${item.updatedByEmail ? ` (${escapeHtml(item.updatedByEmail)})` : ''}</div>` : ''}
+      </div>`;
+    }
+
+    function bindMemoCardActions(container) {
+      if (!container) return;
+      container.querySelectorAll('[data-lightbox-src]').forEach(img => {
+        img.onclick = () => {
+          const lbImg = document.getElementById('lightboxImg');
+          const lbOpen = document.getElementById('btnLightboxOpenOriginal');
+          const rawCandidate = img.dataset.lightboxFull || img.getAttribute('data-lightbox-src') || img.currentSrc || '';
+          const fullSrc = rawCandidate.startsWith('data:image/')
+            ? rawCandidate
+            : rawCandidate.replace(/([?&]sz=)w\d+/i, '$1w4096');
+          lbImg.dataset.errStep = '0'; lbImg.dataset.fallbackRendered = '0';
+          lbImg.dataset.fb1 = img.dataset.fb1 || ''; lbImg.dataset.fb2 = img.dataset.fb2 || '';
+          lbImg.onerror = () => handlePhotoImgError(lbImg);
+          lbImg.src = fullSrc;
+          const origUrl = img.dataset.originalUrl || '';
+          if (lbOpen) { lbOpen.href = origUrl || '#'; lbOpen.classList.toggle('hidden', !origUrl); }
+          document.getElementById('modalLightbox').classList.remove('hidden');
+        };
+      });
+      container.querySelectorAll('[data-cycle-status]').forEach(btn => {
+        btn.onclick = async () => {
+          const id = btn.getAttribute('data-cycle-status');
+          const isPers = btn.getAttribute('data-personal') === '1';
+          const order = ['待辦', '進行中', '已完成'];
+          if (isPers) {
+            const list = state.personalMemos[getPersonalKey()] || [];
+            const target = list.find(m => m.id === id);
+            if (!target) return;
+            target.status = order[(order.indexOf(target.status) + 1) % order.length];
+            saveAllLocal(); renderPersonalMemos();
+          } else {
+            const target = state.memos.find(m => m.id === id);
+            if (!target) return;
+            target.status = order[(order.indexOf(target.status) + 1) % order.length];
+            target.updatedBy = state.currentUser.name; target.updatedByEmail = state.currentUser.email; target.updatedAt = Date.now();
+            saveAllLocal(); renderAll();
+            if (state.gasUrl) { try { await callGas({ action: 'saveNote', note: target }); } catch (e) {} }
+          }
+        };
+      });
+      container.querySelectorAll('[data-edit-memo]').forEach(btn => {
+        btn.onclick = () => openMemoModal(btn.getAttribute('data-personal') === '1', btn.getAttribute('data-edit-memo'));
+      });
+      container.querySelectorAll('[data-delete-memo]').forEach(btn => {
+        btn.onclick = async () => {
+          const id = btn.getAttribute('data-delete-memo');
+          const isPers = btn.getAttribute('data-personal') === '1';
+          if (isPers) {
+            const key = getPersonalKey();
+            state.personalMemos[key] = (state.personalMemos[key] || []).filter(m => m.id !== id);
+            saveAllLocal(); renderPersonalMemos(); toast('已刪除個人記事', 'info');
+          } else {
+            state.memos = state.memos.filter(m => m.id !== id);
+            saveAllLocal(); renderAll();
+            if (state.gasUrl) { try { await callGas({ action: 'deleteNote', id }); } catch (e) {} }
+            toast('已刪除工地記事', 'info');
+          }
+        };
       });
     }
 
@@ -653,385 +1346,496 @@
       const metaEl = document.getElementById('selectedDateMeta');
       const listEl = document.getElementById('dayMemoList');
       if (!titleEl || !listEl) return;
-      const d = new Date(state.selectedDate + 'T00:00:00');
-      const todayStr = formatDateYMD(new Date());
-      const wd = !isNaN(d.getTime()) ? WEEKDAYS[d.getDay()] : '';
-      const holiday = TW_HOLIDAYS[state.selectedDate.slice(5)] || '';
-      titleEl.textContent = state.selectedDate.replace(/^(\d{4})-(\d{2})-(\d{2})$/, '$1年$2月$3日');
-      if (badgeEl) badgeEl.classList.toggle('hidden', state.selectedDate !== todayStr);
-
-      const items = getVisibleMemos().filter(m => m.date === state.selectedDate);
-      if (metaEl) metaEl.textContent = `${wd}${holiday ? ` • ${holiday}` : ''} • 共 ${items.length} 筆記事`;
-
-      if (!items.length) {
-        listEl.innerHTML = `<div class="p-6 text-center rounded-xl border border-dashed border-slate-200 text-sm text-slate-400">當日尚無工作記事，可使用上方輸入框快速新增或點「+ 新增當日記事（可拍照）」。</div>`;
+      const [yy, mm, dd] = state.selectedDate.split('-').map(Number);
+      const dObj = new Date(yy, mm - 1, dd);
+      titleEl.textContent = `${yy}年${mm}月${dd}日`;
+      if (badgeEl) badgeEl.classList.toggle('hidden', state.selectedDate !== formatDateYMD(new Date()));
+      const dayMemos = getVisibleMemos().filter(m => m.date === state.selectedDate);
+      if (metaEl) metaEl.textContent = `${WEEKDAYS[dObj.getDay()]} • 共 ${dayMemos.length} 筆記事（點擊狀態標籤可切換進度）`;
+      if (!dayMemos.length) {
+        listEl.innerHTML = `<div class="p-6 text-center rounded-2xl border border-dashed border-slate-200 text-xs sm:text-sm text-slate-400">當日尚無工地記事，可使用上方輸入框快速新增。</div>`;
         return;
       }
-      const nextStatus = { '待辦': '進行中', '進行中': '已完成', '已完成': '待辦' };
-      listEl.innerHTML = items.map(m => `
-        <div class="p-4 rounded-xl border border-slate-200 bg-slate-50/50 space-y-1.5">
-          <div class="flex flex-wrap items-center justify-between gap-2">
-            <div class="flex items-center gap-2 flex-wrap">
-              <span class="px-2.5 py-0.5 rounded-full text-xs font-semibold text-white" style="background:${escapeHtml(getSiteColor(m.siteName))}">${escapeHtml(m.siteName || '未分類')}</span>
-              <button type="button" data-cycle-status="${escapeHtml(m.id)}" class="px-2.5 py-0.5 rounded-full text-xs font-semibold bg-white border border-slate-200 text-slate-700">${escapeHtml(m.status || '待辦')}</button>
-              ${m.time ? `<span class="text-xs text-slate-500">${escapeHtml(m.time)}</span>` : ''}
-            </div>
-            <div class="flex items-center gap-1.5 no-print">
-              <button type="button" data-edit-memo="${escapeHtml(m.id)}" class="px-2.5 py-1 rounded-lg text-xs font-semibold bg-white border border-slate-200">✎ 編輯</button>
-              <button type="button" data-del-memo="${escapeHtml(m.id)}" class="px-2.5 py-1 rounded-lg text-xs font-semibold bg-rose-50 text-rose-700 border border-rose-200">✕</button>
-            </div>
-          </div>
-          <div class="font-bold text-slate-900">${escapeHtml(m.title)}</div>
-          ${m.content ? `<div class="text-sm text-slate-600 whitespace-pre-wrap">${escapeHtml(m.content)}</div>` : ''}
-          ${renderPhotoStripHtml(m.photos)}
-        </div>
-      `).join('');
-      attachPhotoThumbEvents(listEl);
-      listEl.querySelectorAll('[data-edit-memo]').forEach(btn => { btn.onclick = () => openMemoModal(false, btn.getAttribute('data-edit-memo')); });
-      listEl.querySelectorAll('[data-cycle-status]').forEach(btn => {
-        btn.onclick = () => {
-          const memo = state.memos.find(m => m.id === btn.getAttribute('data-cycle-status'));
-          if (!memo) return;
-          memo.status = nextStatus[memo.status] || '進行中';
-          memo.updatedAt = Date.now();
-          saveAllLocal();
-          renderSelectedDayPanel();
-          renderPrintListSection();
-          syncNoteToCloud(memo);
-        };
-      });
-      listEl.querySelectorAll('[data-del-memo]').forEach(btn => {
-        btn.onclick = () => {
-          const id = btn.getAttribute('data-del-memo');
-          state.memos = state.memos.filter(m => m.id !== id);
-          saveAllLocal();
-          renderAll();
-          toast('已刪除記事', 'info');
-        };
-      });
+      listEl.innerHTML = dayMemos.map(item => renderMemoCard(item, false)).join('');
+      bindMemoCardActions(listEl);
     }
 
-    function renderPrintListSection() {
-      const titleEl = document.getElementById('printListTitle');
-      const metaEl = document.getElementById('printListMeta');
-      const bodyEl = document.getElementById('printListBody');
-      if (!bodyEl) return;
-      const prefix = `${state.viewYear}-${String(state.viewMonth + 1).padStart(2, '0')}`;
-      const items = getVisibleMemos().filter(m => m.date.startsWith(prefix)).sort((a, b) => (a.date + (a.time || '')).localeCompare(b.date + (b.time || '')));
-      if (titleEl) titleEl.textContent = `${state.viewYear}年${state.viewMonth + 1}月 工作月曆條列式報表`;
-      if (metaEl) metaEl.textContent = `篩選：${state.selectedSiteFilter === 'ALL' ? '全部工地' : state.selectedSiteFilter} • 共 ${items.length} 筆`;
-      bodyEl.innerHTML = items.length ? items.map(m => `
-        <div class="p-3 rounded-xl border border-slate-200 flex flex-col gap-1">
-          <div class="text-xs font-bold text-slate-800">${escapeHtml(m.date)} ${escapeHtml(m.time || '')}｜${escapeHtml(m.siteName || '未分類')}｜${escapeHtml(m.status || '待辦')}</div>
-          <div class="font-bold text-slate-900">${escapeHtml(m.title)}</div>
-          ${m.content ? `<div class="text-xs text-slate-600 whitespace-pre-wrap">${escapeHtml(m.content)}</div>` : ''}
-        </div>
-      `).join('') : '<div class="text-sm text-slate-400">本月無符合條件的記事。</div>';
-    }
+    function getPersonalKey() { return String(state.currentUser?.email || 'guest@local').trim().toLowerCase(); }
 
     function renderPersonalMemos() {
-      const box = document.getElementById('personalMemoList');
-      if (!box) return;
-      const key = getPersonalKey();
-      const items = state.personalMemos[key] || [];
-      if (!items.length) { box.innerHTML = '<div class="p-6 text-center rounded-xl border border-dashed border-slate-200 text-sm text-slate-400">尚無個人記事。</div>'; return; }
-      box.innerHTML = items.map(m => `
-        <div class="p-4 rounded-xl border border-slate-200 bg-slate-50/50 space-y-1.5">
-          <div class="flex items-center justify-between gap-2">
-            <div class="text-xs font-semibold text-indigo-700">${escapeHtml(m.date)} ${escapeHtml(m.time || '')} • ${escapeHtml(m.status || '待辦')}</div>
-            <div class="flex items-center gap-1.5">
-              <button type="button" data-edit-pm="${escapeHtml(m.id)}" class="px-2.5 py-1 rounded-lg text-xs font-semibold bg-white border border-slate-200">✎ 編輯</button>
-              <button type="button" data-del-pm="${escapeHtml(m.id)}" class="px-2.5 py-1 rounded-lg text-xs font-semibold bg-rose-50 text-rose-700 border border-rose-200">✕</button>
-            </div>
-          </div>
-          <div class="font-bold text-slate-900">${escapeHtml(m.title)}</div>
-          ${m.content ? `<div class="text-sm text-slate-600 whitespace-pre-wrap">${escapeHtml(m.content)}</div>` : ''}
-          ${renderPhotoStripHtml(m.photos)}
-        </div>
-      `).join('');
-      attachPhotoThumbEvents(box);
-      box.querySelectorAll('[data-edit-pm]').forEach(btn => { btn.onclick = () => openMemoModal(true, btn.getAttribute('data-edit-pm')); });
-      box.querySelectorAll('[data-del-pm]').forEach(btn => {
-        btn.onclick = () => {
-          const id = btn.getAttribute('data-del-pm');
-          state.personalMemos[key] = (state.personalMemos[key] || []).filter(m => m.id !== id);
-          saveAllLocal();
-          renderPersonalMemos();
-        };
-      });
+      const listEl = document.getElementById('personalMemoList');
+      if (!listEl) return;
+      const items = (state.personalMemos[getPersonalKey()] || []).slice().sort((a, b) => (b.date || '').localeCompare(a.date || ''));
+      listEl.innerHTML = items.length
+        ? items.map(item => renderMemoCard(item, true)).join('')
+        : `<div class="p-6 text-center rounded-2xl border border-dashed border-slate-200 text-sm text-slate-400">尚無個人記事（目前信箱：${escapeHtml(getPersonalKey())}）。</div>`;
+      bindMemoCardActions(listEl);
     }
 
     function renderSearchView() {
-      const siteSel = document.getElementById('searchSite');
-      const box = document.getElementById('searchResultList');
-      if (!siteSel || !box) return;
-      const visibleSites = getVisibleSites();
-      siteSel.innerHTML = '<option value="ALL">全部工地</option>' + visibleSites.map(s => `<option value="${escapeHtml(s.name)}">${escapeHtml(s.name)}</option>`).join('');
+      const listEl = document.getElementById('searchResultList');
+      if (!listEl) return;
       const kw = String(document.getElementById('searchKeyword')?.value || '').trim().toLowerCase();
-      const site = siteSel.value;
-      const status = document.getElementById('searchStatus')?.value || 'ALL';
-      const results = getVisibleMemos().filter(m => {
-        if (site !== 'ALL' && m.siteName !== site) return false;
-        if (status !== 'ALL' && m.status !== status) return false;
-        if (!kw) return true;
-        return [m.title, m.content, m.siteName, m.date].some(v => String(v || '').toLowerCase().includes(kw));
+      const siteVal = document.getElementById('searchSite')?.value || 'ALL';
+      const statusVal = document.getElementById('searchStatus')?.value || 'ALL';
+      const visibleSiteNames = new Set(getVisibleSites().map(s => s.name));
+      const matched = state.memos.filter(m => {
+        if (!isOwner() && !visibleSiteNames.has(m.siteName)) return false;
+        if (siteVal !== 'ALL' && m.siteName !== siteVal) return false;
+        if (statusVal !== 'ALL' && m.status !== statusVal) return false;
+        if (kw && !`${m.title} ${m.content} ${m.siteName} ${m.updatedBy} ${m.updatedByEmail} ${m.date}`.toLowerCase().includes(kw)) return false;
+        return true;
+      }).sort((a, b) => (b.date || '').localeCompare(a.date || ''));
+      listEl.innerHTML = matched.length
+        ? matched.map(item => `<div class="space-y-1"><div class="text-xs font-semibold text-slate-500 pl-1">📅 ${escapeHtml(item.date)}</div>${renderMemoCard(item, false)}</div>`).join('')
+        : `<div class="p-6 text-center rounded-2xl border border-dashed border-slate-200 text-sm text-slate-400">查無符合條件的工地記事。</div>`;
+      bindMemoCardActions(listEl);
+    }
+
+    function setAccountRoleTab(role) {
+      state.accountTabMode = role;
+      const tabOwner = document.getElementById('roleTabOwner');
+      const tabMember = document.getElementById('roleTabMember');
+      const ownerBlock = document.getElementById('ownerPasswordBlock');
+      const memberBlock = document.getElementById('memberPasswordBlock');
+      const verifyWrap = document.getElementById('ownerVerifyPasswordWrap');
+      const changeWrap = document.getElementById('ownerChangePasswordWrap');
+      const activeCls = 'py-2 rounded-lg text-xs sm:text-sm font-semibold bg-white text-indigo-700 shadow-sm';
+      const idleCls = 'py-2 rounded-lg text-xs sm:text-sm font-semibold text-slate-600';
+      if (role === 'owner') {
+        tabOwner.className = activeCls; tabMember.className = idleCls;
+        ownerBlock.classList.remove('hidden'); memberBlock.classList.add('hidden');
+        verifyWrap.classList.toggle('hidden', isOwner()); changeWrap.classList.toggle('hidden', !isOwner());
+      } else {
+        tabOwner.className = idleCls; tabMember.className = activeCls;
+        ownerBlock.classList.add('hidden'); memberBlock.classList.remove('hidden');
+      }
+    }
+
+    function renderOwnerMemberDirectory() {
+      const container = document.getElementById('ownerMemberList');
+      if (!container) return;
+      const memberMap = {};
+      state.sites.forEach(s => (s.members || []).forEach(em => {
+        const key = String(em || '').trim().toLowerCase();
+        if (!key) return;
+        if (!memberMap[key]) memberMap[key] = [];
+        memberMap[key].push(s.name);
+      }));
+      const emails = Object.keys(memberMap);
+      if (!emails.length) { container.innerHTML = `<div class="text-xs text-slate-400">尚未指派任何共用成員。</div>`; return; }
+      container.innerHTML = emails.map(email => `
+        <div class="p-2.5 rounded-xl bg-slate-50 border border-slate-200 flex items-center justify-between gap-2">
+          <div class="min-w-0">
+            <div class="text-xs font-semibold text-slate-800 truncate">👤 ${escapeHtml(email)} ${state.memberHashes[email] ? '<span class="text-emerald-600">(已設密碼)</span>' : '<span class="text-slate-400">(未設密碼)</span>'}</div>
+            <div class="text-[11px] text-slate-500 truncate">工地：${escapeHtml(memberMap[email].join('、'))}</div>
+          </div>
+          <div class="flex items-center gap-1.5 shrink-0">
+            <button type="button" data-reset-member-pwd="${escapeHtml(email)}" class="px-2 py-1 rounded-lg text-[11px] font-semibold bg-amber-50 text-amber-800 border border-amber-200">🔑 重設密碼</button>
+            <button type="button" data-remove-member="${escapeHtml(email)}" class="px-2 py-1 rounded-lg text-[11px] font-semibold bg-rose-50 text-rose-700 border border-rose-200">✕</button>
+          </div>
+        </div>`).join('');
+      container.querySelectorAll('[data-reset-member-pwd]').forEach(btn => {
+        btn.onclick = async () => { delete state.memberHashes[btn.getAttribute('data-reset-member-pwd')]; saveAllLocal(); await pushAuthToCloud(); renderOwnerMemberDirectory(); toast('已重設密碼', 'success'); };
       });
-      box.innerHTML = results.length ? results.map(m => `
-        <div class="p-4 rounded-xl border border-slate-200 bg-slate-50/50 space-y-1">
-          <div class="text-xs font-bold text-slate-900">${escapeHtml(m.date)} ${escapeHtml(m.time || '')} • ${escapeHtml(m.siteName || '未分類')} • ${escapeHtml(m.status || '待辦')}</div>
-          <div class="font-bold text-slate-900">${escapeHtml(m.title)}</div>
-          ${m.content ? `<div class="text-sm text-slate-600 whitespace-pre-wrap">${escapeHtml(m.content)}</div>` : ''}
-          ${renderPhotoStripHtml(m.photos)}
-        </div>
-      `).join('') : '<div class="p-6 text-center rounded-xl border border-dashed border-slate-200 text-sm text-slate-400">查無符合條件的記事。</div>';
-      attachPhotoThumbEvents(box);
+      container.querySelectorAll('[data-remove-member]').forEach(btn => {
+        btn.onclick = async () => {
+          const email = btn.getAttribute('data-remove-member');
+          state.sites.forEach(s => { s.members = (s.members || []).filter(m => String(m).trim().toLowerCase() !== email); });
+          delete state.memberHashes[email]; saveAllLocal();
+          if (state.gasUrl) { try { await callGas({ action: 'saveSites', sites: state.sites }); } catch (e) {} await pushAuthToCloud(); }
+          renderOwnerMemberDirectory(); renderAll(); toast(`已移除 ${email}`, 'info');
+        };
+      });
     }
 
-    function renderAll() {
-      renderHeaderAndPermissions();
-      renderDateSelectors();
-      renderSiteFilterBar();
-      renderCalendarGrid();
-      renderSelectedDayPanel();
-      renderPrintListSection();
-      renderPersonalMemos();
-      renderSearchView();
+    function openAccountModal() {
+      const ownerMode = isOwner();
+      document.getElementById('ownerSessionBanner').classList.toggle('hidden', !ownerMode);
+      document.getElementById('memberCloudHint').classList.toggle('hidden', Boolean(state.gasUrl));
+      document.getElementById('inputAccountName').value = state.currentUser?.name || '';
+      document.getElementById('inputAccountEmail').value = state.currentUser?.email || '';
+      document.getElementById('inputOwnerPassword').value = '';
+      document.getElementById('inputNewOwnerPassword').value = '';
+      document.getElementById('inputMemberPassword').value = '';
+      setAccountRoleTab(ownerMode ? 'owner' : 'member');
+      renderOwnerMemberDirectory();
+      document.getElementById('modalAccount').classList.remove('hidden');
     }
 
-    function openMemoModal(isPersonal, editId = null) {
-      state.editingPersonal = isPersonal;
-      state.editingMemoId = editId;
-      const modal = document.getElementById('modalMemo');
-      const siteSel = document.getElementById('memoSite');
-      const visibleSites = getVisibleSites();
-      siteSel.innerHTML = visibleSites.map(s => `<option value="${escapeHtml(s.name)}">${escapeHtml(s.name)}</option>`).join('');
-      document.getElementById('memoSiteRow').classList.toggle('hidden', isPersonal);
+    function openSitesModal() {
+      state.draftSites = state.sites.map(s => ({ ...s, members: [...(s.members || [])] }));
+      renderDraftSitesList();
+      document.getElementById('modalSites').classList.remove('hidden');
+    }
 
-      const list = isPersonal ? (state.personalMemos[getPersonalKey()] || []) : state.memos;
-      const existing = editId ? list.find(m => m.id === editId) : null;
-
-      document.getElementById('memoModalTitle').textContent = existing ? '編輯記事' : (isPersonal ? '新增個人記事' : '新增當日記事');
-      document.getElementById('memoDate').value = existing?.date || state.selectedDate;
-      document.getElementById('memoTime').value = existing?.time || '';
-      if (existing?.siteName) siteSel.value = existing.siteName;
-      document.getElementById('memoStatus').value = existing?.status || '待辦';
-      document.getElementById('memoTitle').value = existing?.title || '';
-      document.getElementById('memoContent').value = existing?.content || '';
-      state.draftPhotos = Array.isArray(existing?.photos) ? [...existing.photos] : [];
-      renderDraftPhotos();
-      modal.classList.remove('hidden');
+    function renderDraftSitesList() {
+      const box = document.getElementById('siteManageList');
+      if (!box) return;
+      box.innerHTML = state.draftSites.length ? state.draftSites.map((s, idx) => `
+        <div class="p-3 rounded-xl border border-slate-200 bg-slate-50/70 space-y-2">
+          <div class="flex items-center gap-2">
+            <input type="color" data-site-color="${idx}" value="${escapeHtml(s.color || '#0d9488')}" class="w-10 h-9 rounded-lg border border-slate-200" />
+            <input type="text" data-site-name="${idx}" value="${escapeHtml(s.name)}" class="flex-1 px-3 py-1.5 rounded-lg border border-slate-200 bg-white text-sm font-semibold" />
+            <button type="button" data-del-site="${idx}" class="px-2.5 py-1.5 rounded-lg text-xs font-semibold text-rose-600 hover:bg-rose-50">刪除</button>
+          </div>
+          <input type="text" data-site-members="${idx}" value="${escapeHtml((s.members || []).join(', '))}" placeholder="指派成員信箱（半形逗號分隔）" class="w-full px-3 py-1.5 rounded-lg border border-slate-200 bg-white text-xs" />
+        </div>`).join('') : `<div class="text-xs text-slate-400 text-center py-4">尚未建立任何工地。</div>`;
+      box.querySelectorAll('[data-site-color]').forEach(el => { el.onchange = () => { state.draftSites[Number(el.getAttribute('data-site-color'))].color = el.value; }; });
+      box.querySelectorAll('[data-site-name]').forEach(el => { el.oninput = () => { state.draftSites[Number(el.getAttribute('data-site-name'))].name = el.value.trim(); }; });
+      box.querySelectorAll('[data-site-members]').forEach(el => {
+        el.oninput = () => { state.draftSites[Number(el.getAttribute('data-site-members'))].members = Array.from(new Set(el.value.split(/[,，\s]+/).map(v => v.trim().toLowerCase()).filter(Boolean))); };
+      });
+      box.querySelectorAll('[data-del-site]').forEach(btn => { btn.onclick = () => { state.draftSites.splice(Number(btn.getAttribute('data-del-site')), 1); renderDraftSitesList(); }; });
     }
 
     function renderDraftPhotos() {
-      const box = document.getElementById('memoPhotoPreviewList');
+      const box = document.getElementById('memoPhotoPreview');
       if (!box) return;
-      box.innerHTML = state.draftPhotos.map((p, idx) => {
-        const info = resolvePhotoInfo(p);
-        return `<div class="relative"><img src="${escapeHtml(info.src)}" class="w-full h-20 object-cover rounded-lg border" /><button type="button" data-rm-photo="${idx}" class="absolute top-1 right-1 w-5 h-5 rounded-full bg-rose-600 text-white text-xs">✕</button></div>`;
+      box.innerHTML = state.draftPhotos.map((photo, idx) => {
+        const info = resolvePhotoInfo(photo);
+        return `<div class="relative group">
+          <img src="${escapeHtml(info.src)}" data-fb1="${escapeHtml(info.fallback1)}" data-fb2="${escapeHtml(info.fallback2)}" data-original-url="${escapeHtml(info.originalUrl)}" data-diag="${escapeHtml(info.diag)}" referrerpolicy="no-referrer" onerror="handlePhotoImgError(this)" class="w-full h-20 object-cover rounded-xl border border-slate-200 bg-slate-100" />
+          <button type="button" data-rm-photo="${idx}" class="absolute top-1 right-1 w-5 h-5 rounded-full bg-rose-600 text-white text-[10px] font-bold">✕</button>
+        </div>`;
       }).join('');
-      box.querySelectorAll('[data-rm-photo]').forEach(btn => {
-        btn.onclick = () => { state.draftPhotos.splice(Number(btn.getAttribute('data-rm-photo')), 1); renderDraftPhotos(); };
+      box.querySelectorAll('[data-rm-photo]').forEach(btn => { btn.onclick = () => { state.draftPhotos.splice(Number(btn.getAttribute('data-rm-photo')), 1); renderDraftPhotos(); }; });
+    }
+
+    function compressImageFile(file) {
+      return new Promise((resolve, reject) => {
+        if (!file) return reject(new Error('未選擇檔案'));
+        // 直接讀取原始檔案，不在瀏覽器端縮圖壓縮，確保雲端硬碟存的是原圖畫質
+        const reader = new FileReader();
+        reader.onload = ev => {
+          const result = ev.target?.result;
+          if (typeof result === 'string' && result.startsWith('data:image/')) {
+            resolve(result);
+          } else {
+            reject(new Error('無效的圖片格式'));
+          }
+        };
+        reader.onerror = () => reject(reader.error || new Error('讀取圖片失敗'));
+        reader.readAsDataURL(file);
       });
     }
 
-    async function syncNoteToCloud(note) {
-      if (!state.gasUrl) return;
-      try {
-        await fetch(state.gasUrl, {
-          method: 'POST',
-          mode: 'no-cors',
-          headers: { 'Content-Type': 'text/plain;charset=utf-8' },
-          body: JSON.stringify({ token: state.gasToken, action: 'saveNote', folderId: state.driveFolderId, note })
-        });
-        toast('已儲存並同步至雲端');
-      } catch (e) {
-        toast('雲端同步失敗，已保存於本機', 'error');
-      }
+    function recompressDataUrl(dataUrl, maxDim, quality) {
+      return new Promise(resolve => {
+        // 停用前端二次壓縮，保留原圖資料交由後端 Drive 存檔
+        resolve(dataUrl);
+      });
     }
 
-    function generateGasCode() {
-      return `const ACCESS_TOKEN = '${state.gasToken || '23474275'}';\nfunction doPost(e) {\n  const data = JSON.parse(e.postData.contents || '{}');\n  if (data.token !== ACCESS_TOKEN) return ContentService.createTextOutput('UNAUTHORIZED');\n  return ContentService.createTextOutput(JSON.stringify({ ok: true })).setMimeType(ContentService.MimeType.JSON);\n}`;
+    async function fitPhotosForCloud(photos) {
+      if (!Array.isArray(photos) || !photos.length) return [];
+      // 照片由 Apps Script 上傳至雲端硬碟，保留全部原圖不裁切、不丟棄
+      return [...photos];
     }
 
-    function triggerPrint(mode) {
-      document.body.classList.toggle('print-mode-list', mode === 'list');
-      if (mode === 'list') {
-        document.getElementById('printListSection').classList.remove('hidden');
-        renderPrintListSection();
+    async function saveNoteToCloudWithRetry(note) {
+      if (!state.gasUrl || !note) return { ok: false, reason: '未連線雲端' };
+      const cloudPhotos = await fitPhotosForCloud(note.photos);
+      const payloadNote = { ...note, updatedAt: Date.now(), photos: cloudPhotos };
+      let lastErr = '';
+      for (let attempt = 1; attempt <= 2; attempt++) {
+        try {
+          const res = await callGas({ action: 'saveNote', note: payloadNote });
+          if (res && res.status === 'ok') {
+            const finalPhotos = Array.isArray(res.photos) && res.photos.length ? res.photos : cloudPhotos;
+            return { ok: true, photos: finalPhotos, updatedAt: payloadNote.updatedAt };
+          }
+          lastErr = res?.message || '後端回傳錯誤';
+        } catch (err) { lastErr = '網路逾時或 Apps Script 忙碌'; }
       }
-      window.print();
+      return { ok: false, reason: lastErr };
+    }
+
+    function openMemoModal(isPersonal = false, editId = null) {
+      state.editingIsPersonal = isPersonal; state.editingMemoId = editId; state.draftPhotos = [];
+      const siteSel = document.getElementById('inputMemoSite');
+      const visibleSites = getVisibleSites();
+      siteSel.innerHTML = visibleSites.map(s => `<option value="${escapeHtml(s.name)}">${escapeHtml(s.name)}</option>`).join('') || '<option value="未分類">未分類</option>';
+      document.getElementById('memoSiteRow').classList.toggle('hidden', isPersonal);
+      const existing = editId ? (isPersonal ? (state.personalMemos[getPersonalKey()] || []).find(m => m.id === editId) : state.memos.find(m => m.id === editId)) : null;
+      document.getElementById('memoModalTitle').textContent = editId ? (isPersonal ? '編輯個人記事' : '編輯工作記事') : (isPersonal ? '新增個人記事' : '新增工作記事');
+      document.getElementById('inputMemoDate').value = existing?.date || state.selectedDate;
+      document.getElementById('inputMemoTime').value = existing?.time || '';
+      document.getElementById('inputMemoStatus').value = existing?.status || '待辦';
+      document.getElementById('inputMemoTitle').value = existing?.title || '';
+      document.getElementById('inputMemoContent').value = existing?.content || '';
+      if (existing?.siteName) siteSel.value = existing.siteName;
+      else if (state.selectedSiteFilter !== 'ALL') siteSel.value = state.selectedSiteFilter;
+      state.draftPhotos = Array.isArray(existing?.photos) ? [...existing.photos] : [];
+      document.getElementById('inputMemoPhotos').value = '';
+      renderDraftPhotos();
+      document.getElementById('modalMemo').classList.remove('hidden');
+    }
+
+    function switchViewTab(tab) {
+      state.activeTab = tab;
+      document.getElementById('viewCalendar').classList.toggle('hidden', tab !== 'calendar');
+      document.getElementById('viewPersonal').classList.toggle('hidden', tab !== 'personal');
+      document.getElementById('viewSearch').classList.toggle('hidden', tab !== 'search');
+      const map = { calendar: 'tabWorkCalendar', personal: 'tabPersonal', search: 'tabSearch' };
+      Object.entries(map).forEach(([k, id]) => {
+        const btn = document.getElementById(id);
+        if (btn) btn.className = k === tab ? 'px-3 py-1.5 rounded-lg text-xs sm:text-sm font-semibold bg-white text-indigo-700 shadow-sm' : 'px-3 py-1.5 rounded-lg text-xs sm:text-sm font-medium text-slate-600 hover:text-slate-900';
+      });
     }
 
     function bindEvents() {
-      document.querySelectorAll('.tab-btn').forEach(btn => {
-        btn.onclick = () => {
-          const tab = btn.getAttribute('data-tab');
-          state.activeTab = tab;
-          document.querySelectorAll('.tab-btn').forEach(b => {
-            const active = b.getAttribute('data-tab') === tab;
-            b.className = `tab-btn px-3.5 py-1.5 rounded-xl text-xs sm:text-sm font-bold ${active ? 'bg-slate-900 text-white' : 'bg-slate-100 text-slate-600'}`;
-          });
-          document.getElementById('viewCalendar').classList.toggle('hidden', tab !== 'calendar');
-          document.getElementById('viewPersonal').classList.toggle('hidden', tab !== 'personal');
-          document.getElementById('viewSearch').classList.toggle('hidden', tab !== 'search');
-        };
-      });
-
-      document.getElementById('btnPrevMonth').onclick = () => { state.viewMonth--; if (state.viewMonth < 0) { state.viewMonth = 11; state.viewYear--; } renderAll(); };
-      document.getElementById('btnNextMonth').onclick = () => { state.viewMonth++; if (state.viewMonth > 11) { state.viewMonth = 0; state.viewYear++; } renderAll(); };
-      document.getElementById('selectYear').onchange = e => { state.viewYear = Number(e.target.value); renderAll(); };
-      document.getElementById('selectMonth').onchange = e => { state.viewMonth = Number(e.target.value); renderAll(); };
-      document.getElementById('btnToday').onclick = () => { const now = new Date(); state.viewYear = now.getFullYear(); state.viewMonth = now.getMonth(); state.selectedDate = formatDateYMD(now); renderAll(); };
-
-      document.getElementById('btnPrintCalendar').onclick = () => triggerPrint('calendar');
-      document.getElementById('btnPrintList').onclick = () => triggerPrint('list');
-      document.getElementById('btnExportPdf').onclick = () => triggerPrint('list');
-      document.getElementById('btnBackToCalendarPrint').onclick = () => { document.body.classList.remove('print-mode-list'); document.getElementById('printListSection').classList.add('hidden'); };
-
-      document.getElementById('btnQuickAdd').onclick = () => {
-        const title = document.getElementById('quickTitleInput').value.trim();
-        if (!title) return;
-        const note = { id: 'n_' + Date.now(), date: state.selectedDate, time: '', siteName: document.getElementById('quickSiteSelect').value || '未分類', status: '待辦', title, content: '', photos: [], updatedAt: Date.now() };
-        state.memos.unshift(note);
-        document.getElementById('quickTitleInput').value = '';
-        saveAllLocal();
-        renderAll();
-        syncNoteToCloud(note);
+      document.getElementById('tabWorkCalendar').onclick = () => switchViewTab('calendar');
+      document.getElementById('tabPersonal').onclick = () => { switchViewTab('personal'); renderPersonalMemos(); };
+      document.getElementById('tabSearch').onclick = () => { switchViewTab('search'); renderSearchView(); };
+      document.getElementById('btnOpenAccount').onclick = openAccountModal;
+      document.getElementById('btnToday').onclick = () => {
+        const d = new Date(); state.viewYear = d.getFullYear(); state.viewMonth = d.getMonth(); state.selectedDate = formatDateYMD(d);
+        renderDateSelectors(); renderCalendarGrid(); renderSelectedDayPanel();
       };
-
-      document.getElementById('btnOpenAddMemo').onclick = () => openMemoModal(false, null);
+      document.getElementById('btnSyncNow').onclick = () => syncCloud(true);
+      document.getElementById('btnOpenCloud').onclick = () => {
+        document.getElementById('inputGasUrl').value = state.gasUrl;
+        document.getElementById('inputGasToken').value = state.gasToken;
+        document.getElementById('inputFolderId').value = state.driveFolderId;
+        document.getElementById('gasCodePreview').textContent = generateGasCode(state.gasToken || '889922');
+        document.getElementById('modalCloud').classList.remove('hidden');
+      };
+      document.getElementById('btnOpenDrive').onclick = () => {
+        const folderId = String(state.driveFolderId || '').trim();
+        let url = '';
+        if (folderId) {
+          url = folderId.startsWith('http')
+            ? folderId
+            : `https://drive.google.com/drive/folders/${encodeURIComponent(folderId)}`;
+        } else {
+          // 未填寫資料夾 ID 時，直接導向 Google 雲端硬碟搜尋「工作月曆_共用照片與報表」
+          url = 'https://drive.google.com/drive/search?q=' + encodeURIComponent('type:folder "工作月曆_共用照片與報表"');
+        }
+        window.open(url, '_blank', 'noopener');
+      };
+      document.getElementById('btnNewMemoTop').onclick = () => openMemoModal(state.activeTab === 'personal', null);
       document.getElementById('btnAddDayMemo').onclick = () => openMemoModal(false, null);
       document.getElementById('btnAddPersonalMemo').onclick = () => openMemoModal(true, null);
-      document.getElementById('btnCloseMemoModal').onclick = () => document.getElementById('modalMemo').classList.add('hidden');
-      document.getElementById('btnCancelMemoModal').onclick = () => document.getElementById('modalMemo').classList.add('hidden');
+      document.getElementById('btnManageSites').onclick = openSitesModal;
+      document.getElementById('btnPrint').onclick = () => window.print();
+      document.getElementById('btnPrevMonth').onclick = () => { state.viewMonth--; if (state.viewMonth < 0) { state.viewMonth = 11; state.viewYear--; } renderDateSelectors(); renderCalendarGrid(); };
+      document.getElementById('btnNextMonth').onclick = () => { state.viewMonth++; if (state.viewMonth > 11) { state.viewMonth = 0; state.viewYear++; } renderDateSelectors(); renderCalendarGrid(); };
+      document.getElementById('selectYear').onchange = e => { state.viewYear = Number(e.target.value); renderCalendarGrid(); };
+      document.getElementById('selectMonth').onchange = e => { state.viewMonth = Number(e.target.value); renderCalendarGrid(); };
 
-      document.getElementById('memoPhotoInput').onchange = async e => {
-        const files = Array.from(e.target.files || []);
-        for (const f of files) {
-          const dataUrl = await new Promise((res, rej) => {
-            const r = new FileReader();
-            r.onload = () => res(r.result);
-            r.onerror = rej;
-            r.readAsDataURL(f);
-          });
-          state.draftPhotos.push({ name: f.name, dataUrl });
-        }
-        renderDraftPhotos();
-      };
-
-      document.getElementById('memoForm').onsubmit = e => {
-        e.preventDefault();
-        const note = {
-          id: state.editingMemoId || ('n_' + Date.now()),
-          date: document.getElementById('memoDate').value,
-          time: document.getElementById('memoTime').value,
-          siteName: document.getElementById('memoSite').value,
-          status: document.getElementById('memoStatus').value,
-          title: document.getElementById('memoTitle').value.trim(),
-          content: document.getElementById('memoContent').value.trim(),
-          photos: [...state.draftPhotos],
-          updatedAt: Date.now()
+      const doQuickAdd = async () => {
+        const input = document.getElementById('quickMemoInput');
+        const title = input.value.trim(); if (!title) return;
+        const siteName = document.getElementById('quickSiteSelect').value;
+        if (!siteName) { toast('請先登入並確認已被指派工地', 'error'); return; }
+        const item = {
+          id: 'memo_' + Date.now() + '_' + Math.random().toString(36).slice(2, 6),
+          date: state.selectedDate, time: `${String(new Date().getHours()).padStart(2, '0')}:${String(new Date().getMinutes()).padStart(2, '0')}`,
+          siteName, title, content: '', status: '待辦', updatedBy: state.currentUser.name || '成員', updatedByEmail: state.currentUser.email || '', updatedAt: Date.now(), photos: []
         };
-        if (state.editingPersonal) {
-          const key = getPersonalKey();
-          const arr = state.personalMemos[key] || [];
-          const idx = arr.findIndex(m => m.id === note.id);
-          if (idx >= 0) arr[idx] = note; else arr.unshift(note);
-          state.personalMemos[key] = arr;
-        } else {
-          const idx = state.memos.findIndex(m => m.id === note.id);
-          if (idx >= 0) state.memos[idx] = note; else state.memos.unshift(note);
-          syncNoteToCloud(note);
-        }
-        saveAllLocal();
-        document.getElementById('modalMemo').classList.add('hidden');
-        renderAll();
+        state.memos.push(item); input.value = ''; saveAllLocal(); renderAll();
+        if (state.gasUrl) { try { await callGas({ action: 'saveNote', note: item }); } catch (e) {} }
+        toast('已新增工作記事', 'success');
       };
-
-      document.getElementById('btnCloseLightbox').onclick = () => document.getElementById('modalLightbox').classList.add('hidden');
-
-      document.getElementById('btnAccountModal').onclick = () => { setAccountRoleTab(state.role); document.getElementById('modalAccount').classList.remove('hidden'); };
-      document.getElementById('btnCloseAccountModal').onclick = () => document.getElementById('modalAccount').classList.add('hidden');
-      document.getElementById('roleTabOwner').onclick = () => setAccountRoleTab('owner');
-      document.getElementById('roleTabMember').onclick = () => setAccountRoleTab('member');
-      document.getElementById('btnOwnerLogin').onclick = () => { state.role = 'owner'; saveAllLocal(); document.getElementById('modalAccount').classList.add('hidden'); renderAll(); toast('已切換為主帳號'); };
-      document.getElementById('btnSaveMemberLogin').onclick = () => {
-        state.role = 'member';
-        state.currentUser = { name: document.getElementById('memberNameInput').value.trim() || '成員', email: document.getElementById('memberEmailInput').value.trim() };
-        saveAllLocal();
-        document.getElementById('modalAccount').classList.add('hidden');
-        renderAll();
-        toast('已切換為共用成員');
-      };
-
-      document.getElementById('btnCloudSettings').onclick = () => {
-        document.getElementById('gasUrlInput').value = state.gasUrl;
-        document.getElementById('gasTokenInput').value = state.gasToken;
-        document.getElementById('driveFolderInput').value = state.driveFolderId;
-        document.getElementById('modalCloudSettings').classList.remove('hidden');
-      };
-      document.getElementById('btnCloseCloudSettings').onclick = () => document.getElementById('modalCloudSettings').classList.add('hidden');
-      document.getElementById('btnSaveCloudSettings').onclick = () => {
-        state.gasUrl = document.getElementById('gasUrlInput').value.trim();
-        state.gasToken = document.getElementById('gasTokenInput').value.trim();
-        state.driveFolderId = extractDriveId(document.getElementById('driveFolderInput').value) || document.getElementById('driveFolderInput').value.trim();
-        saveAllLocal();
-        document.getElementById('modalCloudSettings').classList.add('hidden');
-        renderAll();
-        toast('已儲存雲端設定');
-      };
-      document.getElementById('btnCopyGasCode').onclick = () => {
-        const ta = document.createElement('textarea');
-        ta.value = generateGasCode();
-        document.body.appendChild(ta);
-        ta.select();
-        document.execCommand('copy');
-        document.body.removeChild(ta);
-        toast('已複製 Apps Script 程式碼');
-      };
-
-      document.getElementById('btnOpenDrive').onclick = () => {
-        const url = state.driveFolderId
-          ? `https://drive.google.com/drive/folders/${encodeURIComponent(state.driveFolderId)}`
-          : `https://drive.google.com/drive/search?q=${encodeURIComponent('工作月曆_共用照片與報表')}`;
-        window.open(url, '_blank', 'noopener,noreferrer');
-      };
-
-      document.getElementById('btnManageSites').onclick = () => {
-        const container = document.getElementById('siteListContainer');
-        container.innerHTML = state.sites.map((s, i) => `
-          <div class="flex items-center justify-between gap-2 p-2.5 rounded-xl border border-slate-200">
-            <div class="flex items-center gap-2"><span class="w-3 h-3 rounded-full" style="background:${escapeHtml(s.color)}"></span><span class="text-sm font-semibold">${escapeHtml(s.name)}</span></div>
-            <button type="button" data-del-site="${i}" class="text-xs text-rose-600 font-semibold">移除</button>
-          </div>
-        `).join('');
-        container.querySelectorAll('[data-del-site]').forEach(btn => {
-          btn.onclick = () => { state.sites.splice(Number(btn.getAttribute('data-del-site')), 1); saveAllLocal(); renderAll(); document.getElementById('btnManageSites').click(); };
-        });
-        document.getElementById('modalSites').classList.remove('hidden');
-      };
-      document.getElementById('btnCloseSitesModal').onclick = () => document.getElementById('modalSites').classList.add('hidden');
-      document.getElementById('btnAddSite').onclick = () => {
-        const name = document.getElementById('newSiteName').value.trim();
-        const color = document.getElementById('newSiteColor').value;
-        if (!name) return;
-        state.sites.push({ id: 's_' + Date.now(), name, color, members: [] });
-        document.getElementById('newSiteName').value = '';
-        saveAllLocal();
-        renderAll();
-        document.getElementById('btnManageSites').click();
-      };
-
+      document.getElementById('btnQuickAdd').onclick = doQuickAdd;
+      document.getElementById('quickMemoInput').onkeydown = e => { if (e.key === 'Enter') { e.preventDefault(); doQuickAdd(); } };
       document.getElementById('searchKeyword').oninput = renderSearchView;
       document.getElementById('searchSite').onchange = renderSearchView;
       document.getElementById('searchStatus').onchange = renderSearchView;
-      document.getElementById('btnSyncNow').onclick = () => { renderAll(); toast('已同步本機與雲端狀態'); };
+      document.getElementById('btnCloseAccount').onclick = () => document.getElementById('modalAccount').classList.add('hidden');
+      document.getElementById('roleTabOwner').onclick = () => setAccountRoleTab('owner');
+      document.getElementById('roleTabMember').onclick = () => setAccountRoleTab('member');
+      document.getElementById('btnLogoutOwner').onclick = () => {
+        localStorage.removeItem(KEY_OWNER_VERIFIED); clearUserBackup();
+        state.currentUser = { name: '共用成員', email: '', role: 'member' };
+        saveAllLocal(); renderAll(); openAccountModal(); toast('已登出主帳號', 'info');
+      };
+      document.querySelectorAll('.btn-toggle-pwd').forEach(btn => {
+        btn.onclick = () => {
+          const input = document.getElementById(btn.getAttribute('data-toggle-pwd'));
+          if (!input) return;
+          const isPwd = input.type === 'password';
+          input.type = isPwd ? 'text' : 'password'; btn.textContent = isPwd ? '🙈' : '👁️';
+        };
+      });
+      document.getElementById('btnResetLocalAuthCache').onclick = async () => {
+        const ok = await syncCloud(true);
+        if (!ok) toast('尚未連線雲端，若忘記主帳號密碼請在網址後方加上 #reset_owner', 'info');
+      };
+      document.getElementById('accountForm').onsubmit = async e => {
+        e.preventDefault();
+        const name = document.getElementById('inputAccountName').value.trim();
+        const email = document.getElementById('inputAccountEmail').value.trim().toLowerCase();
+        if (!name || !email) { toast('請填寫姓名與信箱', 'error'); return; }
+        if (state.accountTabMode === 'owner') {
+          if (!isOwner()) {
+            const pwd = normalizePasswordInput(document.getElementById('inputOwnerPassword').value);
+            if (!pwd) { toast('請輸入主管理者密碼', 'error'); return; }
+            if (state.gasUrl && state.ownerHash === simpleHash('1234')) await syncCloud(false);
+            if (simpleHash(pwd) !== state.ownerHash) { toast('主管理者密碼錯誤', 'error'); return; }
+            localStorage.setItem(KEY_OWNER_VERIFIED, '1');
+          } else {
+            const newPwd = normalizePasswordInput(document.getElementById('inputNewOwnerPassword').value);
+            if (newPwd) {
+              if (newPwd.length < 4) { toast('新密碼至少需 4 碼', 'error'); return; }
+              state.ownerHash = simpleHash(newPwd); localStorage.setItem(KEY_OWNER_VERIFIED, '1');
+              await pushAuthToCloud(); toast('主管理者新密碼已同步至雲端', 'success');
+            }
+          }
+          state.ownerProfile = { name, email }; state.currentUser = { name, email, role: 'owner' };
+          saveAllLocal(); renderAll(); document.getElementById('modalAccount').classList.add('hidden');
+        } else {
+          const memberPwd = normalizePasswordInput(document.getElementById('inputMemberPassword').value);
+          if (memberPwd.length < 4) { toast('請輸入至少 4 碼的個人專屬密碼', 'error'); return; }
+          if (state.gasUrl && !state.memberHashes[email]) await syncCloud(false);
+          const inputHash = simpleHash(memberPwd);
+          if (state.memberHashes[email] && state.memberHashes[email] !== inputHash) { toast('個人密碼錯誤', 'error'); return; }
+          if (!state.memberHashes[email]) { state.memberHashes[email] = inputHash; await pushAuthToCloud(); }
+          localStorage.removeItem(KEY_OWNER_VERIFIED);
+          state.currentUser = { name, email, role: 'member', _pwdHash: inputHash };
+          writeUserBackup(state.currentUser); saveAllLocal(); renderAll();
+          document.getElementById('modalAccount').classList.add('hidden');
+        }
+      };
+      document.getElementById('btnResetDemo').onclick = () => { loadDemoData(); renderAll(); document.getElementById('modalAccount').classList.add('hidden'); toast('已重新載入預設模擬範例資料', 'success'); };
+      document.getElementById('btnCloseSites').onclick = () => document.getElementById('modalSites').classList.add('hidden');
+      document.getElementById('btnCancelSites').onclick = () => document.getElementById('modalSites').classList.add('hidden');
+      document.getElementById('btnAddSite').onclick = () => {
+        const name = document.getElementById('newSiteName').value.trim();
+        if (!name) { toast('請輸入工地案名', 'error'); return; }
+        const members = document.getElementById('newSiteMembers').value.split(/[,，\s]+/).map(v => v.trim().toLowerCase()).filter(Boolean);
+        state.draftSites.push({ id: 'site_' + Date.now(), name, color: document.getElementById('newSiteColor').value || '#0d9488', members: Array.from(new Set(members)) });
+        document.getElementById('newSiteName').value = ''; document.getElementById('newSiteMembers').value = '';
+        renderDraftSitesList();
+      };
+      document.getElementById('btnSaveSites').onclick = async () => {
+        state.sites = state.draftSites.filter(s => s.name); saveAllLocal(); renderAll();
+        document.getElementById('modalSites').classList.add('hidden');
+        if (state.gasUrl) { try { await callGas({ action: 'saveSites', sites: state.sites }); } catch (e) {} }
+        toast('已儲存工地案名與指派名單', 'success');
+      };
+      document.getElementById('btnCloseCloud').onclick = () => document.getElementById('modalCloud').classList.add('hidden');
+      document.getElementById('btnSaveCloud').onclick = async () => {
+        state.gasUrl = document.getElementById('inputGasUrl').value.trim();
+        state.gasToken = document.getElementById('inputGasToken').value.trim();
+        state.driveFolderId = document.getElementById('inputFolderId').value.trim();
+        localStorage.setItem(KEY_GAS_URL, state.gasUrl); localStorage.setItem(KEY_GAS_TOKEN, state.gasToken); localStorage.setItem(KEY_FOLDER_ID, state.driveFolderId);
+        document.getElementById('gasCodePreview').textContent = generateGasCode(state.gasToken || '889922');
+        await syncCloud(true);
+      };
+      document.getElementById('btnCopyPairLink').onclick = () => {
+        if (!state.gasUrl) { toast('請先填入 Apps Script 網址', 'error'); return; }
+        const payload = btoa(unescape(encodeURIComponent(JSON.stringify({ u: state.gasUrl, t: state.gasToken, f: state.driveFolderId }))));
+        copyTextToClipboard(`${location.origin}${location.pathname}#sync_config=${payload}`);
+        toast('已複製共用配對連結', 'success');
+      };
+      document.getElementById('btnCopyGasCode').onclick = () => {
+        copyTextToClipboard(generateGasCode(document.getElementById('inputGasToken').value.trim() || state.gasToken || '889922'));
+        toast('已複製 Apps Script 後端程式碼', 'success');
+      };
+      document.getElementById('btnDownloadAppIcon').onclick = () => {
+        const a = document.createElement('a'); a.href = buildConcreteMixerIconDataUrl(); a.download = 'apple-touch-icon.png';
+        document.body.appendChild(a); a.click(); document.body.removeChild(a);
+        toast('已下載 apple-touch-icon.png', 'success');
+      };
+      document.getElementById('btnApplyQuickPairCode').onclick = async () => {
+        if (!applyPairConfigFromString(document.getElementById('inputQuickPairCode').value.trim())) { toast('無法解析配對碼', 'error'); return; }
+        document.getElementById('inputGasUrl').value = state.gasUrl; document.getElementById('inputGasToken').value = state.gasToken; document.getElementById('inputFolderId').value = state.driveFolderId;
+        document.getElementById('memberCloudHint').classList.add('hidden');
+        await syncCloud(true);
+      };
+      document.getElementById('btnCloseMemo').onclick = () => document.getElementById('modalMemo').classList.add('hidden');
+      document.getElementById('btnCancelMemo').onclick = () => document.getElementById('modalMemo').classList.add('hidden');
+      document.getElementById('inputMemoPhotos').onchange = async e => {
+        const files = Array.from(e.target.files || []);
+        for (const f of files) {
+          try {
+            if (f.size > 12 * 1024 * 1024) {
+              toast(`「${f.name}」超過 12MB，原圖上傳較容易逾時，建議單張上傳`, 'info');
+            }
+            state.draftPhotos.push(await compressImageFile(f));
+          } catch (err) {}
+        }
+        renderDraftPhotos();
+      };
+      document.getElementById('memoForm').onsubmit = async e => {
+        e.preventDefault();
+        const date = document.getElementById('inputMemoDate').value;
+        const time = document.getElementById('inputMemoTime').value;
+        const title = document.getElementById('inputMemoTitle').value.trim();
+        const content = document.getElementById('inputMemoContent').value.trim();
+        const status = document.getElementById('inputMemoStatus').value;
+        const siteName = document.getElementById('inputMemoSite').value;
+        if (!title) return;
+        if (state.editingIsPersonal) {
+          const key = getPersonalKey();
+          if (!state.personalMemos[key]) state.personalMemos[key] = [];
+          if (state.editingMemoId) {
+            const idx = state.personalMemos[key].findIndex(m => m.id === state.editingMemoId);
+            if (idx >= 0) state.personalMemos[key][idx] = { ...state.personalMemos[key][idx], date, time, title, content, status, photos: [...state.draftPhotos] };
+          } else {
+            state.personalMemos[key].push({ id: 'pm_' + Date.now(), date, time, title, content, status, photos: [...state.draftPhotos] });
+          }
+          saveAllLocal(); renderPersonalMemos(); document.getElementById('modalMemo').classList.add('hidden'); toast('已儲存個人記事', 'success');
+        } else {
+          let targetNote = null;
+          if (state.editingMemoId) {
+            const idx = state.memos.findIndex(m => m.id === state.editingMemoId);
+            if (idx >= 0) {
+              targetNote = { ...state.memos[idx], date, time, siteName, title, content, status, updatedBy: state.currentUser.name || '成員', updatedByEmail: state.currentUser.email || '', updatedAt: Date.now(), _pendingSync: Boolean(state.gasUrl), photos: [...state.draftPhotos] };
+              state.memos[idx] = targetNote;
+            }
+          } else {
+            targetNote = { id: 'memo_' + Date.now() + '_' + Math.random().toString(36).slice(2, 6), date, time, siteName, title, content, status, updatedBy: state.currentUser.name || '成員', updatedByEmail: state.currentUser.email || '', updatedAt: Date.now(), _pendingSync: Boolean(state.gasUrl), photos: [...state.draftPhotos] };
+            state.memos.push(targetNote);
+          }
+          state.selectedDate = date; saveAllLocal(); renderAll(); document.getElementById('modalMemo').classList.add('hidden');
+          if (state.gasUrl && targetNote) {
+            const syncRes = await saveNoteToCloudWithRetry(targetNote);
+            if (syncRes.ok) {
+              targetNote.photos = syncRes.photos; targetNote.updatedAt = syncRes.updatedAt; targetNote._pendingSync = false;
+              saveAllLocal(); toast('已儲存並同步至雲端', 'success');
+            } else {
+              toast(`雲端同步照片失敗（${syncRes.reason}），請按「🔄 同步」重試`, 'error');
+            }
+          } else {
+            toast('已儲存工地記事', 'success');
+          }
+        }
+      };
+      document.getElementById('btnCloseLightbox').onclick = () => document.getElementById('modalLightbox').classList.add('hidden');
+      document.getElementById('modalLightbox').onclick = e => { if (e.target.id === 'modalLightbox') document.getElementById('modalLightbox').classList.add('hidden'); };
+      document.addEventListener('visibilitychange', () => { if (!document.hidden && state.gasUrl) syncCloud(false); });
     }
 
-    window.addEventListener('DOMContentLoaded', () => {
-      loadAllLocal();
-      bindEvents();
-      renderAll();
+    async function handleOwnerResetHash() {
+      if (location.hash !== '#reset_owner') return false;
+      state.ownerHash = simpleHash('1234'); localStorage.setItem(KEY_OWNER_HASH, state.ownerHash); localStorage.removeItem(KEY_OWNER_VERIFIED);
+      state.currentUser = { name: state.ownerProfile.name || '主帳號（管理者）', email: state.ownerProfile.email || 'owner@gmail.com', role: 'member' };
+      try { history.replaceState(null, '', location.pathname + location.search); } catch (e) {}
+      if (state.gasUrl) await pushAuthToCloud();
+      renderAll(); openAccountModal(); setAccountRoleTab('owner');
+      toast('主管理者密碼已重設為 1234', 'success');
+      return true;
+    }
+
+    window.addEventListener('hashchange', handleOwnerResetHash);
+    window.addEventListener('DOMContentLoaded', async () => {
+      applyAppIcons(); loadAllLocal();
+      const isResetRequest = location.hash === '#reset_owner';
+      if (!isResetRequest && location.hash.includes('#sync_config=')) {
+        if (applyPairConfigFromString(location.hash)) {
+          if (!state.currentUser?.email && localStorage.getItem(KEY_OWNER_VERIFIED) !== '1') {
+            state.currentUser = { name: '共用成員', email: '', role: 'member' }; saveAllLocal();
+          }
+          try { history.replaceState(null, '', location.pathname + location.search); } catch (e) {}
+          toast('已套用雲端配對連結', 'success');
+        }
+      }
+      bindEvents(); renderAll();
+      if (isResetRequest) await handleOwnerResetHash();
+      else if (state.gasUrl) await syncCloud(false);
     });
   </script>
 </body>
