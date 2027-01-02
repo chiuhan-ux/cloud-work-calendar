@@ -24,6 +24,10 @@
     @media print {
       .no-print { display: none !important; }
       body { background: #fff !important; }
+      body.print-list-mode #calendarGridWrap { display: none !important; }
+      body.print-list-mode #dayMemoPanelWrap { display: none !important; }
+      body.print-list-mode #printListSection { display: block !important; }
+      body:not(.print-list-mode) #printListSection { display: none !important; }
     }
   </style>
 </head>
@@ -106,6 +110,12 @@
             <button id="btnPrint" type="button" class="px-3.5 py-2 rounded-xl text-xs sm:text-sm font-medium bg-white hover:bg-slate-50 border border-slate-200">
               🖨 列印 / 匯出月曆
             </button>
+            <button id="btnPrintList" type="button" class="px-3.5 py-2 rounded-xl text-xs sm:text-sm font-semibold bg-indigo-50 text-indigo-700 hover:bg-indigo-100 border border-indigo-200">
+              📋 條列式列印
+            </button>
+            <button id="btnExportPdf" type="button" class="px-3.5 py-2 rounded-xl text-xs sm:text-sm font-semibold bg-slate-900 text-white hover:bg-slate-800">
+              📄 輸出 PDF
+            </button>
           </div>
         </div>
 
@@ -115,7 +125,7 @@
         </div>
       </div>
 
-      <div class="bg-white rounded-2xl border border-slate-200 shadow-sm overflow-hidden">
+      <div id="calendarGridWrap" class="bg-white rounded-2xl border border-slate-200 shadow-sm overflow-hidden">
         <div class="grid grid-cols-7 border-b border-slate-200 bg-slate-50 text-center text-xs font-semibold text-slate-600">
           <div class="py-2.5 text-rose-600">日</div>
           <div class="py-2.5">一</div>
@@ -128,7 +138,21 @@
         <div id="calendarGrid" class="grid grid-cols-7 divide-x divide-y divide-slate-200"></div>
       </div>
 
-      <div class="bg-white rounded-2xl border border-slate-200 p-4 sm:p-5 shadow-sm space-y-4">
+      <!-- 條列式列印區塊 -->
+      <div id="printListSection" class="hidden bg-white rounded-2xl border border-slate-200 p-5 shadow-sm space-y-3">
+        <div class="border-b border-slate-200 pb-2 flex flex-wrap items-center justify-between gap-2">
+          <div>
+            <h2 id="printListTitle" class="text-lg font-bold text-slate-900">工作月曆條列式報表</h2>
+            <p id="printListMeta" class="text-xs text-slate-500 mt-0.5"></p>
+          </div>
+          <button id="btnExitPrintListPreview" type="button" class="no-print px-3 py-1.5 rounded-lg text-xs font-semibold bg-slate-100 text-slate-700 hover:bg-slate-200">
+            返回月曆檢視
+          </button>
+        </div>
+        <div id="printListBody" class="space-y-2.5"></div>
+      </div>
+
+      <div id="dayMemoPanelWrap" class="bg-white rounded-2xl border border-slate-200 p-4 sm:p-5 shadow-sm space-y-4">
         <div class="flex flex-wrap items-center justify-between gap-3">
           <div>
             <div class="flex items-center gap-2">
@@ -337,7 +361,6 @@
           <button id="btnCopyGasCode" type="button" class="px-4 py-2 rounded-xl text-sm font-semibold bg-slate-800 text-white hover:bg-slate-900">📋 複製 Apps Script 程式碼</button>
           <button id="btnDownloadAppIcon" type="button" class="px-4 py-2 rounded-xl text-sm font-semibold bg-amber-100 text-amber-900 hover:bg-amber-200 border border-amber-300">📥 下載 iPhone 桌面圖示 (apple-touch-icon.png)</button>
         </div>
-        <p class="text-[11px] text-slate-500">提示：iPhone「加入主畫面」必須讀取實體 PNG 檔，請點上方按鈕下載 <code class="px-1 py-0.5 rounded bg-slate-100">apple-touch-icon.png</code> 並上傳至 GitHub 與 <code class="px-1 py-0.5 rounded bg-slate-100">index.html</code> 同一個資料夾，重新加入主畫面即可顯示混凝土車圖示。</p>
 
         <div class="p-3.5 rounded-xl bg-slate-50 border border-slate-200 space-y-2">
           <label class="block text-xs font-semibold text-slate-700">📱 iPhone 桌面捷徑快速配對碼（若捷徑顯示「尚未連線主帳號雲端」）</label>
@@ -348,7 +371,7 @@
         </div>
 
         <details class="rounded-xl border border-slate-200 p-3 bg-slate-50">
-          <summary class="text-xs font-semibold text-indigo-700 cursor-pointer">查看 Apps Script 後端程式碼（支援 saveAuth 密碼同步與防截斷）</summary>
+          <summary class="text-xs font-semibold text-indigo-700 cursor-pointer">查看 Apps Script 後端程式碼（支援 saveAuth 密碼同步與 Drive 原圖存檔）</summary>
           <pre id="gasCodePreview" class="mt-2 text-[11px] bg-slate-900 text-slate-100 p-3 rounded-lg overflow-x-auto"></pre>
         </details>
       </div>
@@ -771,7 +794,7 @@
       drawRoundedRectPath(ctx, 20, 24, 96, 86, 14);
       ctx.fillStyle = '#ffffff'; ctx.fill();
       drawRoundedRectPath(ctx, 20, 24, 96, 26, 14);
-      ctx.fillStyle = '#ef4444'; ctx.fill(); ctx.fillRect(20, 38, 96, 12);
+      ctx.fillStyle = '#ef4444'; ctx.fillRect(20, 38, 96, 12);
       ctx.fillStyle = '#0f172a'; ctx.font = 'bold 34px Inter, Arial, sans-serif';
       ctx.textAlign = 'center'; ctx.textBaseline = 'middle'; ctx.fillText('17', 68, 82);
       drawRoundedRectPath(ctx, 110, 102, 46, 34, 9); ctx.fillStyle = '#f97316'; ctx.fill();
@@ -1136,8 +1159,94 @@ function out(obj) {
       renderSiteFilterBar();
       renderCalendarGrid();
       renderSelectedDayPanel();
+      renderPrintList();
       renderPersonalMemos();
       renderSearchView();
+    }
+
+    function renderPrintList() {
+      const titleEl = document.getElementById('printListTitle');
+      const metaEl = document.getElementById('printListMeta');
+      const bodyEl = document.getElementById('printListBody');
+      if (!titleEl || !metaEl || !bodyEl) return;
+      const ymPrefix = `${state.viewYear}-${String(state.viewMonth + 1).padStart(2, '0')}`;
+      const items = getVisibleMemos()
+        .filter(m => String(m.date || '').startsWith(ymPrefix))
+        .sort((a, b) => String(a.date || '').localeCompare(String(b.date || '')) || String(a.time || '').localeCompare(String(b.time || '')));
+      titleEl.textContent = `${state.viewYear}年${state.viewMonth + 1}月 工作月曆條列式報表`;
+      metaEl.textContent = `工地篩選：${state.selectedSiteFilter === 'ALL' ? '全部工地' : state.selectedSiteFilter}｜共 ${items.length} 筆`;
+      bodyEl.innerHTML = items.length ? items.map(m => `
+        <div class="p-3 rounded-xl border border-slate-200 space-y-1">
+          <div class="text-xs font-bold text-slate-800">${escapeHtml(m.date || '')} ${escapeHtml(m.time || '')}｜${escapeHtml(m.siteName || '未分類')}｜${escapeHtml(m.status || '待辦')}｜${escapeHtml(m.updatedBy || '')}</div>
+          <div class="font-bold text-slate-900 text-sm">${escapeHtml(m.title || '')}</div>
+          ${m.content ? `<div class="text-xs text-slate-600 whitespace-pre-wrap">${escapeHtml(m.content)}</div>` : ''}
+        </div>
+      `).join('') : '<div class="text-sm text-slate-400">本月無符合條件的記事。</div>';
+    }
+
+    function triggerPrintMode(mode) {
+      renderPrintList();
+      const isList = mode === 'list';
+      const printSection = document.getElementById('printListSection');
+      const gridWrap = document.getElementById('calendarGridWrap');
+      const dayWrap = document.getElementById('dayMemoPanelWrap');
+
+      document.body.classList.toggle('print-list-mode', isList);
+      if (printSection) printSection.classList.toggle('hidden', !isList);
+      if (gridWrap) gridWrap.classList.toggle('hidden', isList);
+      if (dayWrap) dayWrap.classList.toggle('hidden', isList);
+
+      const cleanup = () => {
+        document.body.classList.remove('print-list-mode');
+        window.removeEventListener('afterprint', cleanup);
+      };
+      window.addEventListener('afterprint', cleanup);
+
+      let printBlocked = false;
+      try {
+        if (window.self !== window.top) {
+          window.print();
+          toast(isList ? '已切換條列式報表；若未跳出列印視窗，請匯出後於瀏覽器按 Ctrl+P / Cmd+P' : '若未跳出列印視窗，請匯出後於瀏覽器按 Ctrl+P / Cmd+P', 'info');
+        } else {
+          window.print();
+        }
+      } catch (e) {
+        printBlocked = true;
+      }
+
+      if (printBlocked) {
+        openPrintableReportWindow(isList);
+        cleanup();
+      }
+    }
+
+    function openPrintableReportWindow(isList) {
+      try {
+        const ymPrefix = `${state.viewYear}-${String(state.viewMonth + 1).padStart(2, '0')}`;
+        const items = getVisibleMemos()
+          .filter(m => String(m.date || '').startsWith(ymPrefix))
+          .sort((a, b) => String(a.date || '').localeCompare(String(b.date || '')) || String(a.time || '').localeCompare(String(b.time || '')));
+        const siteLabel = state.selectedSiteFilter === 'ALL' ? '全部工地' : state.selectedSiteFilter;
+        const rowsHtml = items.length
+          ? items.map(m => `
+              <div style="border:1px solid #cbd5e1;border-radius:10px;padding:10px 12px;margin-bottom:8px;">
+                <div style="font-size:12px;color:#475569;font-weight:600;">${escapeHtml(m.date || '')} ${escapeHtml(m.time || '')}｜${escapeHtml(m.siteName || '未分類')}｜${escapeHtml(m.status || '待辦')}｜${escapeHtml(m.updatedBy || '')}</div>
+                <div style="font-size:15px;font-weight:700;color:#0f172a;margin-top:4px;">${escapeHtml(m.title || '')}</div>
+                ${m.content ? `<div style="font-size:13px;color:#334155;margin-top:4px;white-space:pre-wrap;">${escapeHtml(m.content)}</div>` : ''}
+              </div>
+            `).join('')
+          : '<p style="color:#64748b;">本月無符合條件的記事。</p>';
+
+        const win = window.open('', '_blank', 'noopener,noreferrer');
+        if (!win) {
+          toast('瀏覽器封鎖了彈出視窗，請改用「匯出」下載 HTML 後列印 PDF', 'error');
+          return;
+        }
+        win.document.write(`<!DOCTYPE html><html lang="zh-Hant"><head><meta charset="UTF-8"><title>${state.viewYear}年${state.viewMonth + 1}月 工作月曆報表</title><style>body{font-family:sans-serif;padding:24px;color:#0f172a}.bar{display:flex;gap:8px;margin-bottom:16px}button{padding:8px 14px;border-radius:8px;border:1px solid #cbd5e1;background:#0f172a;color:#fff;font-weight:600;cursor:pointer}@media print{.bar{display:none}}</style></head><body><div class="bar"><button onclick="window.print()">列印 / 另存為 PDF</button></div><h2>${state.viewYear}年${state.viewMonth + 1}月 工作月曆${isList ? '條列式報表' : '報表'}</h2><p style="color:#64748b;font-size:13px;">工地篩選：${escapeHtml(siteLabel)}｜共 ${items.length} 筆</p>${rowsHtml}</body></html>`);
+        win.document.close();
+      } catch (e) {
+        toast('無法開啟列印視窗，請改用瀏覽器 Ctrl+P / Cmd+P', 'error');
+      }
     }
 
     function renderHeaderAndPermissions() {
@@ -1194,7 +1303,7 @@ function out(obj) {
       }
       bar.innerHTML = html;
       bar.querySelectorAll('[data-site-filter]').forEach(btn => {
-        btn.onclick = () => { state.selectedSiteFilter = btn.getAttribute('data-site-filter'); renderSiteFilterBar(); renderCalendarGrid(); renderSelectedDayPanel(); };
+        btn.onclick = () => { state.selectedSiteFilter = btn.getAttribute('data-site-filter'); renderSiteFilterBar(); renderCalendarGrid(); renderSelectedDayPanel(); renderPrintList(); };
       });
       const siteOpts = visibleSites.map(s => `<option value="${escapeHtml(s.name)}">${escapeHtml(s.name)}</option>`).join('');
       if (quickSel) { quickSel.innerHTML = siteOpts || '<option value="">無可用工地</option>'; if (state.selectedSiteFilter !== 'ALL') quickSel.value = state.selectedSiteFilter; }
@@ -1505,31 +1614,19 @@ function out(obj) {
     function compressImageFile(file) {
       return new Promise((resolve, reject) => {
         if (!file) return reject(new Error('未選擇檔案'));
-        // 直接讀取原始檔案，不在瀏覽器端縮圖壓縮，確保雲端硬碟存的是原圖畫質
         const reader = new FileReader();
         reader.onload = ev => {
           const result = ev.target?.result;
-          if (typeof result === 'string' && result.startsWith('data:image/')) {
-            resolve(result);
-          } else {
-            reject(new Error('無效的圖片格式'));
-          }
+          if (typeof result === 'string' && result.startsWith('data:image/')) resolve(result);
+          else reject(new Error('無效的圖片格式'));
         };
         reader.onerror = () => reject(reader.error || new Error('讀取圖片失敗'));
         reader.readAsDataURL(file);
       });
     }
 
-    function recompressDataUrl(dataUrl, maxDim, quality) {
-      return new Promise(resolve => {
-        // 停用前端二次壓縮，保留原圖資料交由後端 Drive 存檔
-        resolve(dataUrl);
-      });
-    }
-
     async function fitPhotosForCloud(photos) {
       if (!Array.isArray(photos) || !photos.length) return [];
-      // 照片由 Apps Script 上傳至雲端硬碟，保留全部原圖不裁切、不丟棄
       return [...photos];
     }
 
@@ -1591,7 +1688,7 @@ function out(obj) {
       document.getElementById('btnOpenAccount').onclick = openAccountModal;
       document.getElementById('btnToday').onclick = () => {
         const d = new Date(); state.viewYear = d.getFullYear(); state.viewMonth = d.getMonth(); state.selectedDate = formatDateYMD(d);
-        renderDateSelectors(); renderCalendarGrid(); renderSelectedDayPanel();
+        renderDateSelectors(); renderCalendarGrid(); renderSelectedDayPanel(); renderPrintList();
       };
       document.getElementById('btnSyncNow').onclick = () => syncCloud(true);
       document.getElementById('btnOpenCloud').onclick = () => {
@@ -1609,7 +1706,6 @@ function out(obj) {
             ? folderId
             : `https://drive.google.com/drive/folders/${encodeURIComponent(folderId)}`;
         } else {
-          // 未填寫資料夾 ID 時，直接導向 Google 雲端硬碟搜尋「工作月曆_共用照片與報表」
           url = 'https://drive.google.com/drive/search?q=' + encodeURIComponent('type:folder "工作月曆_共用照片與報表"');
         }
         window.open(url, '_blank', 'noopener');
@@ -1618,12 +1714,19 @@ function out(obj) {
       document.getElementById('btnAddDayMemo').onclick = () => openMemoModal(false, null);
       document.getElementById('btnAddPersonalMemo').onclick = () => openMemoModal(true, null);
       document.getElementById('btnManageSites').onclick = openSitesModal;
-      document.getElementById('btnPrint').onclick = () => window.print();
-      document.getElementById('btnPrevMonth').onclick = () => { state.viewMonth--; if (state.viewMonth < 0) { state.viewMonth = 11; state.viewYear--; } renderDateSelectors(); renderCalendarGrid(); };
-      document.getElementById('btnNextMonth').onclick = () => { state.viewMonth++; if (state.viewMonth > 11) { state.viewMonth = 0; state.viewYear++; } renderDateSelectors(); renderCalendarGrid(); };
-      document.getElementById('selectYear').onchange = e => { state.viewYear = Number(e.target.value); renderCalendarGrid(); };
-      document.getElementById('selectMonth').onchange = e => { state.viewMonth = Number(e.target.value); renderCalendarGrid(); };
-
+      document.getElementById('btnPrint').onclick = () => triggerPrintMode('calendar');
+      document.getElementById('btnPrintList').onclick = () => triggerPrintMode('list');
+      document.getElementById('btnExportPdf').onclick = () => triggerPrintMode('list');
+      document.getElementById('btnExitPrintListPreview').onclick = () => {
+        document.body.classList.remove('print-list-mode');
+        document.getElementById('printListSection')?.classList.add('hidden');
+        document.getElementById('calendarGridWrap')?.classList.remove('hidden');
+        document.getElementById('dayMemoPanelWrap')?.classList.remove('hidden');
+      };
+      document.getElementById('btnPrevMonth').onclick = () => { state.viewMonth--; if (state.viewMonth < 0) { state.viewMonth = 11; state.viewYear--; } renderDateSelectors(); renderCalendarGrid(); renderPrintList(); };
+      document.getElementById('btnNextMonth').onclick = () => { state.viewMonth++; if (state.viewMonth > 11) { state.viewMonth = 0; state.viewYear++; } renderDateSelectors(); renderCalendarGrid(); renderPrintList(); };
+      document.getElementById('selectYear').onchange = e => { state.viewYear = Number(e.target.value); renderCalendarGrid(); renderPrintList(); };
+      document.getElementById('selectMonth').onchange = e => { state.viewMonth = Number(e.target.value); renderCalendarGrid(); renderPrintList(); };
       const doQuickAdd = async () => {
         const input = document.getElementById('quickMemoInput');
         const title = input.value.trim(); if (!title) return;
